@@ -39,6 +39,7 @@ import com.thindie.engine.core.ServiceCommand
 import com.thindie.engine.uikit.Action
 import com.thindie.engine.uikit.AppScreen
 import com.thindie.engine.uikit.AppTheme
+import com.thindie.engine.uikit.CircularProgress
 import com.thindie.engine.uikit.HSpacer
 import com.thindie.engine.uikit.LocalThemeSwitcher
 import com.thindie.engine.uikit.ThemeSwitcher
@@ -240,6 +241,21 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
 
       MuxFaqRow { sendMuxFaq(scope) }
 
+      // === Evasive anti-DPI ===
+      VSpacer(24.dp)
+      Divider()
+      VSpacer(16.dp)
+      SectionTitle(stringResource(R.string.settings_section_anti_dpi))
+      VSpacer(16.dp)
+
+      ToggleRow(
+        label = stringResource(R.string.settings_evasive_anti_dpi_title),
+        subtitle = stringResource(R.string.settings_evasive_anti_dpi_subtitle),
+        checked = state.evasiveAntiDpiEnabled ?: false,
+        loading = state.remeasureInProgress,
+        onCheckedChange = { scope.send(ScreenCommand.ToggleEvasiveAntiDpi) },
+      )
+
       // === Performance ===
       VSpacer(24.dp)
       Divider()
@@ -428,6 +444,7 @@ private fun ToggleRow(
   label: String,
   subtitle: String,
   checked: Boolean,
+  loading: Boolean = false,
   onCheckedChange: () -> Unit,
 ) {
   Row(
@@ -456,7 +473,33 @@ private fun ToggleRow(
         color = AppTheme.colors.contentSecondary,
       )
     }
+    if (loading) {
+      HSpacer(12.dp)
+      CircularProgress(modifier = Modifier.size(22.dp))
+    }
     Toggle(checked = checked)
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ToggleRowPreview() {
+  AppTheme {
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+      ToggleRow(
+        label = "Trick harder",
+        subtitle = "May take longer",
+        checked = true,
+        onCheckedChange = {},
+      )
+      ToggleRow(
+        label = "Trick harder",
+        subtitle = "May take longer",
+        checked = true,
+        loading = true,
+        onCheckedChange = {},
+      )
+    }
   }
 }
 

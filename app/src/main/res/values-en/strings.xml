@@ -133,6 +133,11 @@
     <string name="settings_mux_subtitle">Share single connection across multiple streams</string>
     <string name="mux_faq_title">What is Mux?</string>
     <string name="mux_faq_body">Multiplexing (Mux) allows multiple TCP connections to share a single underlying transport connection. This reduces latency and improves performance, especially on high-latency networks like satellite or mobile data.</string>
+
+    <!-- Anti-DPI settings -->
+    <string name="settings_section_anti_dpi">Block bypass</string>
+    <string name="settings_evasive_anti_dpi_title">Trick harder</string>
+    <string name="settings_evasive_anti_dpi_subtitle">May take longer</string>
     <string name="mux_faq_ok">Got it</string>
 
     <!-- Performance settings -->

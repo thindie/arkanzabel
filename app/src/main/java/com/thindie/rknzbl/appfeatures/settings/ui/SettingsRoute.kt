@@ -7,6 +7,7 @@ import com.thindie.rknzbl.appfeatures.settings.SettingsFlow
 import com.thindie.rknzbl.appfeatures.settings.ui.perapp.perAppMain
 import com.thindie.rknzbl.appfeatures.settings.ui.source.source
 import com.thindie.rknzbl.appfeatures.settings.ui.webdav.webdav
+import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.PING_KEY
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
 import com.thindie.rknzbl.domain.SettingsRepository
 
@@ -41,6 +42,18 @@ fun SettingsFlow.settings(
       ScreenCommand.ToggleMux -> {
         val current = s.muxEnabled ?: false
         repository.toggleMux(!current)
+        null
+      }
+
+      ScreenCommand.ToggleEvasiveAntiDpi -> {
+        val current = s.evasiveAntiDpiEnabled ?: false
+        repository.toggleEvasiveAntiDpi(!current)
+        // Delays measured under the previous mode describe a different handshake, so they are
+        // no longer comparable: drop them and re-measure every profile in the new mode.
+        connectionProfileRepository.invalidateMeasuredCaches()
+        flowModule.globalJobManager.launchGlobal(PING_KEY) {
+          connectionProfileRepository.ping()
+        }
         null
       }
 
@@ -98,7 +111,7 @@ fun SettingsFlow.settings(
       }
     }
   },
-  stateSink = { screenScope -> settingsStateSink(screenScope, repository) },
+  stateSink = { screenScope -> settingsStateSink(screenScope, repository, flowModule.globalJobManager) },
   id = "SettingsFlow-settings",
   section = HomeSection.Settings,
   routeContent = ::SettingsScreenContent,

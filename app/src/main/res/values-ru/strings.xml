@@ -133,6 +133,11 @@
     <string name="settings_mux_subtitle">Общий канал для нескольких потоков</string>
     <string name="mux_faq_title">Что такое Mux?</string>
     <string name="mux_faq_body">Мультиплексирование (Mux) позволяет нескольким TCP-соединениям использовать один базовый транспортный канал. Это снижает задержку и улучшает производительность, особенно на сетях с высокой задержкой, таких как спутниковые или мобильные.</string>
+
+    <!-- Anti-DPI settings -->
+    <string name="settings_section_anti_dpi">Обход блокировок</string>
+    <string name="settings_evasive_anti_dpi_title">Усиленно хитрить</string>
+    <string name="settings_evasive_anti_dpi_subtitle">будет дольше</string>
     <string name="mux_faq_ok">Понятно</string>
 
     <!-- Performance settings -->

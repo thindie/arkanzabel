@@ -11,6 +11,10 @@ internal data class ScreenState(
   val section: Section = Section.Leaf,
   val autosaveEnabled: Boolean? = null,
   val muxEnabled: Boolean? = null,
+  // Evasive anti-DPI mode: fragmentation + noise + browser fingerprint on TLS/Reality handshakes
+  val evasiveAntiDpiEnabled: Boolean? = null,
+  // True while profile delays are being re-measured after an anti-DPI mode change
+  val remeasureInProgress: Boolean = false,
   val isLocalSave: Boolean? = null,
   val language: String? = null,
   val legacyRestart: Boolean = false,
