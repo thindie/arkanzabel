@@ -127,6 +127,7 @@ class ApplicationScope private constructor(application: Application) {
       settingsRepository = settingsRepository,
       connectionsProfileRepository = connectionProfileRepository,
       perAppProxyRepository = perAppProxyRepository,
+      globalJobManager = globalJobManager,
       updateLocale = updateLocaleFn,
     )
 

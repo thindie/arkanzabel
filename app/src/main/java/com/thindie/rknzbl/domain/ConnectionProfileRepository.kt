@@ -15,6 +15,13 @@ interface ConnectionProfileRepository {
 
   fun invalidateCaches()
 
+  /**
+   * Drops measured delays (and the ASAP skip list) without touching the profile lists themselves.
+   * Used when the anti-DPI mode changes: delays measured under the previous mode are no longer
+   * comparable, so they must be re-taken rather than reused.
+   */
+  fun invalidateMeasuredCaches()
+
   fun invalidateStoredCache()
 
   // VPN service operations

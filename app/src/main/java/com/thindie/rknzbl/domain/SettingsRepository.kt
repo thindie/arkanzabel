@@ -15,6 +15,16 @@ interface SettingsRepository {
 
   suspend fun toggleMux(enabled: Boolean)
 
+  // --- Evasive anti-DPI ---
+
+  /**
+   * Evasive anti-DPI mode. Toggling it changes how the core builds TLS handshakes, so delays
+   * measured earlier become stale; the caller is responsible for re-measuring.
+   */
+  val evasiveAntiDpiEnabled: Flow<Boolean>
+
+  suspend fun toggleEvasiveAntiDpi(enabled: Boolean)
+
   val isLocalSave: Flow<Boolean>
 
   suspend fun toggleLocalSave(enabled: Boolean)

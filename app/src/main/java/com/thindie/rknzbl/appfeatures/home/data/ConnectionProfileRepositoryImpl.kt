@@ -302,6 +302,11 @@ class ConnectionProfileRepositoryImpl(
     invalidateCacheInternal()
   }
 
+  override fun invalidateMeasuredCaches() {
+    invalidateInternal(MEASURED_PROFILES_CACHE_KEY)
+    invalidateInternal(SKIPPED_PROFILES_CACHE_KEY)
+  }
+
   // VPN service operations
   override suspend fun connect(profile: ConnectionProfile) {
     activeProfileCache.set(profile)

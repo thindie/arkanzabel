@@ -58,6 +58,18 @@ class SettingsRepositoryImpl(
     muxSetting.set(enabled)
   }
 
+  // --- Evasive anti-DPI support ---
+  private val evasiveAntiDpiSetting =
+    Setting<Boolean>(
+      read = { storage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false) },
+      write = { storage.encodeSettings(AppConfig.PREF_ANTI_DPI_EVASIVE, it) },
+    )
+  override val evasiveAntiDpiEnabled: Flow<Boolean> get() = evasiveAntiDpiSetting.flow
+
+  override suspend fun toggleEvasiveAntiDpi(enabled: Boolean) {
+    evasiveAntiDpiSetting.set(enabled)
+  }
+
   // --- Local storage mode support ---
   private val localSaveSetting =
     Setting<Boolean>(
