@@ -29,6 +29,7 @@ class V2rayConfigManagerTest {
   fun setUp() {
     mockkObject(KeyValueStorage)
     every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_REALITY_SHOW_ENABLED, any()) } returns false
+    every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, any()) } returns false
   }
 
   @AfterTest
@@ -56,6 +57,31 @@ class V2rayConfigManagerTest {
       shortId = "abcd1234",
       spiderX = "/",
     )
+
+  @Test
+  fun `Evasive mode supplies a browser fingerprint for a profile without fp`() {
+    every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, any()) } returns true
+    val profile = tlsProfile().copy(fingerPrint = null)
+    val streamSettings = StreamSettings()
+
+    V2rayConfigManager.populateTlsSettings(streamSettings, profile, sniExt = null)
+
+    val json = JsonUtil.toJson(streamSettings)
+    assertTrue(json.contains("\"fingerprint\":\"${AppConfig.DEFAULT_EVASIVE_FINGERPRINT}\""))
+  }
+
+  @Test
+  fun `Evasive mode never overrides a provider fingerprint`() {
+    every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, any()) } returns true
+    val profile = tlsProfile().copy(fingerPrint = "edgetls")
+    val streamSettings = StreamSettings()
+
+    V2rayConfigManager.populateTlsSettings(streamSettings, profile, sniExt = null)
+
+    val json = JsonUtil.toJson(streamSettings)
+    assertTrue(json.contains("\"fingerprint\":\"edgetls\""))
+    assertFalse(json.contains("\"fingerprint\":\"${AppConfig.DEFAULT_EVASIVE_FINGERPRINT}\""))
+  }
 
   @Test
   fun `TLS security populates tlsSettings, not realitySettings, and never emits allowInsecure`() {

@@ -944,11 +944,18 @@ object V2rayConfigManager {
     streamSettings.security = streamSecurity.nullIfBlank()
     if (streamSettings.security == null) return
     val realityPk = connectionProfile.publicKey.nullIfBlank()
+    // Evasive mode supplies a browser ClientHello fingerprint for profiles that ship without `fp`.
+    // A provider-provided fingerprint is never overridden: Reality handshakes can depend on it.
+    val fingerprint =
+      connectionProfile.fingerPrint.nullIfBlank()
+        ?: AppConfig.DEFAULT_EVASIVE_FINGERPRINT.takeIf {
+          KeyValueStorage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
+        }
     val tlsSetting =
       StreamSettings.TlsSettings(
         serverName = sni.nullIfBlank(),
-        fingerprint = connectionProfile.fingerPrint.nullIfBlank(),
-        utls = connectionProfile.fingerPrint.nullIfBlank(),
+        fingerprint = fingerprint,
+        utls = fingerprint,
         alpn =
           connectionProfile.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
             .takeIf { !it.isNullOrEmpty() },

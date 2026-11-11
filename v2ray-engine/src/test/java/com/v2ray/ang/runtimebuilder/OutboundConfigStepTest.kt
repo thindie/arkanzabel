@@ -21,6 +21,7 @@ class OutboundConfigStepTest {
     preferIpv6: Boolean = false,
     fragmentEnabled: Boolean = false,
     fragmentPackets: String? = null,
+    evasiveEnabled: Boolean = false,
   ) = mockk<SettingsReader>(relaxed = true).also {
     every { it.getBool(AppConfig.PREF_MUX_ENABLED, any()) } returns muxEnabled
     every { it.getString(AppConfig.PREF_MUX_CONCURRENCY, any()) } returns muxConcurrency
@@ -28,6 +29,7 @@ class OutboundConfigStepTest {
     every { it.getString(AppConfig.PREF_MUX_XUDP_QUIC, any()) } returns xudpProxyUDP443
     every { it.getBool(AppConfig.PREF_PREFER_IPV6, any()) } returns preferIpv6
     every { it.getBool(AppConfig.PREF_FRAGMENT_ENABLED, any()) } returns fragmentEnabled
+    every { it.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, any()) } returns evasiveEnabled
     every { it.getString(AppConfig.PREF_FRAGMENT_PACKETS) } returns fragmentPackets
     every { it.getString(AppConfig.PREF_FRAGMENT_LENGTH) } returns null
     every { it.getString(AppConfig.PREF_FRAGMENT_INTERVAL) } returns null
@@ -100,6 +102,16 @@ class OutboundConfigStepTest {
     val result = step(createSettings(fragmentEnabled = true)).applyOutboundFragment(config)
 
     assertEquals(1, result.outbounds.size)
+  }
+
+  @Test
+  fun `applyOutboundFragment - evasive anti-DPI mode enables the fragment outbound without the expert toggle`() {
+    val config = configWithOutbound(security = AppConfig.TLS)
+    val result = step(createSettings(fragmentEnabled = false, evasiveEnabled = true)).applyOutboundFragment(config)
+
+    val fragment = result.outbounds.first { it.tag == AppConfig.TAG_FRAGMENT }
+    assertEquals("tlshello", fragment.settings?.fragment?.packets)
+    assertEquals(AppConfig.TAG_FRAGMENT, config.outbounds[0].streamSettings?.sockopt?.dialerProxy)
   }
 
   @Test

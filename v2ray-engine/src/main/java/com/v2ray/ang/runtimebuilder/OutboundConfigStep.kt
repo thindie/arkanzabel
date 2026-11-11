@@ -47,7 +47,7 @@ internal class OutboundConfigStep(
     v2rayConfig: V2rayConfig,
     subscriptionId: String,
   ): V2rayConfig {
-    if (settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false)) {
+    if (isFragmentEnabled()) {
       return v2rayConfig
     }
     if (subscriptionId.isEmpty()) return v2rayConfig
@@ -151,7 +151,7 @@ internal class OutboundConfigStep(
           {"version":"1.1","method":"GET","headers":
           {
           "User-Agent"
-          :["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) 
+          :["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko)
           Chrome/126.0.6478.122 Mobile Safari/537.36"],
           "Accept-Encoding":["gzip, deflate"],
           "Connection":["keep-alive"],
@@ -175,7 +175,7 @@ internal class OutboundConfigStep(
 
   fun applyOutboundFragment(v2rayConfig: V2rayConfig): V2rayConfig {
     try {
-      if (!settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false)) {
+      if (!isFragmentEnabled()) {
         return v2rayConfig
       }
       if (v2rayConfig.outbounds[0].streamSettings?.security != AppConfig.TLS &&
@@ -240,4 +240,14 @@ internal class OutboundConfigStep(
     }
     return v2rayConfig
   }
+
+  /**
+   * The fragment outbound owns the proxy connection through `dialerProxy`, so it is enabled by
+   * either the explicit expert setting or evasive anti-DPI mode. Keeping one predicate here means
+   * `applyMoreOutbounds` (which must not chain outbounds once fragment proxies the dial) stays
+   * consistent with `applyOutboundFragment`.
+   */
+  private fun isFragmentEnabled(): Boolean =
+    settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false) ||
+      settings.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
 }
