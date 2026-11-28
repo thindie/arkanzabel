@@ -46,6 +46,18 @@ class SettingsRepositoryImpl(
     autosaveSetting.set(enabled)
   }
 
+  // --- Auto-balance ---
+  private val autoBalanceSetting =
+    Setting<Boolean>(
+      read = { storage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_ENABLED, false) },
+      write = { storage.encodeSettings(AppConfig.PREF_AUTO_BALANCE_ENABLED, it) },
+    )
+  override val autoBalanceEnabled: Flow<Boolean> get() = autoBalanceSetting.flow
+
+  override suspend fun toggleAutoBalance(enabled: Boolean) {
+    autoBalanceSetting.set(enabled)
+  }
+
   // --- MUX support ---
   private val muxSetting =
     Setting<Boolean>(

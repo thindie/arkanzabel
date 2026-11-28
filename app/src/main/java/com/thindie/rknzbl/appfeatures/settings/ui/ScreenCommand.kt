@@ -7,6 +7,8 @@ internal sealed interface ScreenCommand : Command {
 
   data object ToggleAutosave : ScreenCommand
 
+  data object ToggleAutoBalance : ScreenCommand
+
   data class SelectLanguage(val languageCode: String) : ScreenCommand
 
   data object ToggleMux : ScreenCommand

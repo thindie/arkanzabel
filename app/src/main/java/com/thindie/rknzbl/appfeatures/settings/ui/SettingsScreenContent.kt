@@ -184,6 +184,29 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
       )
 
       ToggleRow(
+        label = stringResource(R.string.home_select_autobalance_title),
+        subtitle = stringResource(R.string.home_select_autobalance_subtitle),
+        checked = state.autoBalanceEnabled ?: false,
+        onCheckedChange = {
+          if (state.autoBalanceEnabled != true) {
+            scope.sendEvent(
+              ServiceCommand.UiEvent.Decision(
+                content = { AutoBalanceWarningDialog() },
+                primaryAction =
+                  Action(
+                    listener = { scope.send(ScreenCommand.ToggleAutoBalance) },
+                    resRef = R.string.btn_enable,
+                  ),
+                secondaryAction = Action(listener = {}, resRef = R.string.btn_cancel),
+              ),
+            )
+          } else {
+            scope.send(ScreenCommand.ToggleAutoBalance)
+          }
+        },
+      )
+
+      ToggleRow(
         label = stringResource(R.string.settings_local_storage_title),
         subtitle = stringResource(R.string.settings_local_storage_subtitle),
         checked = state.isLocalSave ?: false,
@@ -802,6 +825,23 @@ private fun SpeedNotificationRestartDialog() {
     VSpacer(16.dp)
     Text(
       text = stringResource(R.string.settings_speed_notification_restart_message),
+      style = AppTheme.typography.bodyMedium,
+      color = AppTheme.colors.contentPrimary,
+    )
+  }
+}
+
+@Composable
+private fun AutoBalanceWarningDialog() {
+  Column {
+    Text(
+      text = stringResource(R.string.settings_autobalance_warning_title),
+      style = AppTheme.typography.headlineMedium,
+      color = AppTheme.colors.contentPrimary,
+    )
+    VSpacer(16.dp)
+    Text(
+      text = stringResource(R.string.settings_autobalance_warning_message),
       style = AppTheme.typography.bodyMedium,
       color = AppTheme.colors.contentPrimary,
     )

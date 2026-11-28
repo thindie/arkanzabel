@@ -10,6 +10,8 @@ import com.v2ray.ang.dto.WebDavConfig
 internal data class ScreenState(
   val section: Section = Section.Leaf,
   val autosaveEnabled: Boolean? = null,
+  // Periodic profile auto-balance worker switch, default off
+  val autoBalanceEnabled: Boolean? = null,
   val muxEnabled: Boolean? = null,
   // Evasive anti-DPI mode: fragmentation + noise + browser fingerprint on TLS/Reality handshakes
   val evasiveAntiDpiEnabled: Boolean? = null,

@@ -24,6 +24,12 @@ fun SettingsFlow.settings(
         null
       }
 
+      is ScreenCommand.ToggleAutoBalance -> {
+        val current = s.autoBalanceEnabled ?: false
+        repository.toggleAutoBalance(!current)
+        null
+      }
+
       ScreenCommand.Back -> {
         back()
         null

@@ -99,6 +99,12 @@
     <string name="settings_section_general">Общие</string>
     <string name="home_select_autosave_title">Автосохранение профиля</string>
     <string name="home_select_autosave_subtitle">Запоминать последний использованный сервер</string>
+    <string name="home_select_autobalance_title">Автобалансировка профилей</string>
+    <string name="home_select_autobalance_subtitle">Автоматическое переключение на самый быстрый сервер</string>
+    <string name="settings_autobalance_warning_title">Экспериментальная функция</string>
+    <string name="settings_autobalance_warning_message">Автобалансировка периодически измеряет задержку серверов в фоне. Функция экспериментальная и быстрее расходует батарею. Включить?</string>
+    <string name="btn_enable">Включить</string>
+    <string name="btn_cancel">Отмена</string>
     <string name="settings_start_with_favorite_profiles_title">Запускать с избранными</string>
     <string name="settings_start_with_favorite_profiles_subtitle">Открывать сохранённые профили при запуске приложения</string>
     <string name="settings_local_storage_title">Локальное хранение</string>
@@ -350,4 +356,6 @@
         <string name="profiles_ping_cancel_hint">Нажмите, чтобы отменить</string>
 
         <string name="app_version_update_snack">Доступно обновление</string>
+        <string name="app_version_update_title">Доступно обновление</string>
+        <string name="app_version_update_button">Обновить</string>
 </resources>

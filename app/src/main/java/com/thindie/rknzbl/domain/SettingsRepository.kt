@@ -9,6 +9,10 @@ interface SettingsRepository {
 
   suspend fun toggleAutosave(enabled: Boolean)
 
+  val autoBalanceEnabled: Flow<Boolean>
+
+  suspend fun toggleAutoBalance(enabled: Boolean)
+
   val themeChoice: Flow<ThemeSwitcher.Choice>
 
   val muxEnabled: Flow<Boolean>
