@@ -135,12 +135,16 @@ object Log {
     message: () -> String,
     throwable: Throwable?,
   ) {
+    val msg = message.invoke()
     when (level) {
-      Level.VERBOSE -> Log.v(tag, message.invoke())
-      Level.DEBUG -> Log.d(tag, message.invoke(), throwable)
-      Level.INFO -> Log.i(tag, message.invoke(), throwable)
-      Level.WARN -> Log.w(tag, message.invoke(), throwable)
-      Level.ERROR -> Log.e(tag, message.invoke(), throwable)
+      Level.VERBOSE -> Log.v(tag, msg)
+      Level.DEBUG -> Log.d(tag, msg, throwable)
+      Level.INFO -> Log.i(tag, msg, throwable)
+      Level.WARN -> Log.w(tag, msg, throwable)
+      Level.ERROR -> Log.e(tag, msg, throwable)
     }
+    // android.util.Log reaches only logcat; registered sinks such as the in-app log screens need
+    // the entry as well.
+    dispatch(level, tag, if (throwable == null) msg else "$msg\n${throwable.stackTraceToString()}")
   }
 }

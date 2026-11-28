@@ -38,6 +38,12 @@ data class ConnectionProfile(
   val sni: String? = null,
   val alpn: String? = null,
   val fingerPrint: String? = null,
+  /**
+   * Catalogue id of the anti-DPI fragment strategy chosen for this profile, e.g. by a future
+   * measurement sweep. Null means no explicit choice; the builder then rotates or takes the
+   * default row.
+   */
+  val antiDpiStrategyId: String? = null,
   val insecure: Boolean = false,
   val echConfigList: String? = null,
   val echForceQuery: String? = null,
@@ -65,4 +71,11 @@ data class ConnectionProfile(
   fun getAllOutboundTags(): List<String> {
     return listOf(TAG_PROXY, TAG_DIRECT, TAG_BLOCKED)
   }
+
+  /**
+   * Stable identity parts for deterministic evasive choices such as fingerprint rotation. Based on
+   * where the profile came from plus its endpoint, so it survives re-imports of the same
+   * subscription and changes only when the profile itself changes.
+   */
+  fun evasiveSeed(): String = "$subscriptionId|$remarks|$server:$serverPort"
 }

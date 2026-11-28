@@ -90,13 +90,20 @@ jobs:
             --out app/build/outputs/apk/release/app-release.apk \
             app/build/outputs/apk/release/app-release-unsigned.apk
 
+      # Two names for the same APK. The tag-named one is readable release history; the fixed
+      # alias is what the in-app updater links to, because the `releases/latest/download/<asset>`
+      # form needs an asset name that never changes between releases.
       - name: Rename for versioning
         run: |
           cp app/build/outputs/apk/release/app-release.apk \
              "Arkanzabel-${{ github.ref_name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk \
+             "Arkanzabel-latest.apk"
 
-      - name: Create GitHub Release & upload asset
+      - name: Create GitHub Release & upload assets
         uses: softprops/action-gh-release@v2
         with:
-          files: Arkanzabel-${{ github.ref_name }}.apk
+          files: |
+            Arkanzabel-${{ github.ref_name }}.apk
+            Arkanzabel-latest.apk
           generate_release_notes: true

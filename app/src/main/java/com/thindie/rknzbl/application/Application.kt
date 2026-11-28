@@ -12,8 +12,10 @@ import com.thindie.rknzbl.BuildConfig
 import com.thindie.rknzbl.appfeatures.home.data.V2RayVpnServiceGateway
 import com.thindie.rknzbl.application.di.ApplicationScope
 import com.thindie.rknzbl.application.work.ActiveProfileAutoSaveWorker
+import com.thindie.rknzbl.application.work.ProfileBalanceWorker
 import com.thindie.rknzbl.application.work.RknzblWorkerFactory
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.ipc.BroadcastersHolder
 import com.v2ray.ang.ipc.DaemonToMain
 import com.v2ray.ang.ipc.IpcDaemonBroadcastReceiver
@@ -64,10 +66,14 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
     SettingsManager.ensureDefaultSettings()
     SettingsManager.initRoutingRulesets(this)
     SettingsManager.initAssets(this, assets)
+    // The strategy sweep enumerates catalogue rows in this process, so the asset must be read here
+    // too and not only when the daemon builds a config.
+    AntiDpiStrategyCatalogue.initialize(this)
     SettingsManager.migrateHysteria2PinSHA256()
     collectDaemonProcessEvents(applicationScope.vpnStateTracker as V2RayVpnServiceGateway)
     mainBroadcastReceiver.startObserving()
     enqueueActiveProfileAutoSaveWork()
+    enqueueProfileBalanceWork()
     V2RayServiceManager.setBroadcastersHolder(this)
     daemonBroadcastReceiver.startObserving()
   }
@@ -81,6 +87,20 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
         .build()
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       AppConfig.ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME,
+      ExistingPeriodicWorkPolicy.KEEP,
+      request,
+    )
+  }
+
+  private fun enqueueProfileBalanceWork() {
+    val request =
+      PeriodicWorkRequestBuilder<ProfileBalanceWorker>(
+        repeatInterval = 15,
+        repeatIntervalTimeUnit = TimeUnit.MINUTES,
+      )
+        .build()
+    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+      AppConfig.AUTO_BALANCE_WORK_NAME,
       ExistingPeriodicWorkPolicy.KEEP,
       request,
     )

@@ -61,6 +61,14 @@ object AppConfig {
   const val PREF_FRAGMENT_LENGTH = "pref_fragment_length"
   const val PREF_FRAGMENT_INTERVAL = "pref_fragment_interval"
 
+  /**
+   * Evasive anti-DPI mode: turns on TLS fragmentation + noise for every TLS/REALITY outbound and
+   * supplies a browser uTLS fingerprint when the profile provides none. Handshakes become slower,
+   * DPI classification becomes harder. Read by the config builders in both processes (MMKV is
+   * MULTI_PROCESS_MODE), so measurements made by the daemon reflect the same mode as the tunnel.
+   */
+  const val PREF_ANTI_DPI_EVASIVE = "pref_anti_dpi_evasive"
+
   /** Profile measurement: number of parallel ping requests sent during measurement. */
   const val PREF_PARALLEL_PING_COUNT = "pref_parallel_ping_count"
   const val DEFAULT_PARALLEL_PING_COUNT = 4
@@ -92,6 +100,20 @@ object AppConfig {
   const val PREF_VPN_SESSION_LAST_AUTO_SAVE_START_MS = "pref_vpn_session_last_auto_save_start_ms"
 
   const val ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME = "active_profile_auto_save"
+
+  const val PREF_AUTO_BALANCE_ENABLED = "pref_auto_balance_enabled"
+
+  // When every server of the active built-in source is unreachable, the balance worker may switch
+  // to another built-in source of the same routing policy. Default off.
+  const val PREF_AUTO_BALANCE_SOURCE_FALLBACK = "pref_auto_balance_source_fallback"
+
+  const val AUTO_BALANCE_WORK_NAME = "profile_balance"
+
+  const val AUTO_BALANCE_ADVANTAGE_PERCENT = 30L
+
+  const val AUTO_BALANCE_MIN_ADVANTAGE_MS = 50L
+
+  const val AUTO_BALANCE_MIN_SESSION_MS = 300_000L
   const val PREF_SPEED_ENABLED = "pref_speed_enabled"
   const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"
   const val PREF_START_SCAN_IMMEDIATE = "pref_start_scan_immediate"

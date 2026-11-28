@@ -9,11 +9,29 @@ interface SettingsRepository {
 
   suspend fun toggleAutosave(enabled: Boolean)
 
+  val autoBalanceEnabled: Flow<Boolean>
+
+  suspend fun toggleAutoBalance(enabled: Boolean)
+
+  val autoBalanceSourceFallbackEnabled: Flow<Boolean>
+
+  suspend fun toggleAutoBalanceSourceFallback(enabled: Boolean)
+
   val themeChoice: Flow<ThemeSwitcher.Choice>
 
   val muxEnabled: Flow<Boolean>
 
   suspend fun toggleMux(enabled: Boolean)
+
+  // --- Evasive anti-DPI ---
+
+  /**
+   * Evasive anti-DPI mode. Toggling it changes how the core builds TLS handshakes, so delays
+   * measured earlier become stale; the caller is responsible for re-measuring.
+   */
+  val evasiveAntiDpiEnabled: Flow<Boolean>
+
+  suspend fun toggleEvasiveAntiDpi(enabled: Boolean)
 
   val isLocalSave: Flow<Boolean>
 

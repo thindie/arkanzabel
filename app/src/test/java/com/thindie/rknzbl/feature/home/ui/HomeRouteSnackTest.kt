@@ -23,6 +23,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Unit tests for the two snackbar paths in [com.thindie.rknzbl.appfeatures.home.ui.HomeRoute]:
@@ -73,6 +74,7 @@ class HomeRouteSnackTest {
             events.add(
               ServiceCommand.UiEvent.Snack(
                 Action(listener = {}, resRef = R.string.app_version_update_snack),
+                duration = 6.seconds,
               ),
             )
           },

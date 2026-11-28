@@ -2,6 +2,8 @@ package com.v2ray.ang.runtimebuilder
 
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategy
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.V2rayConfig.Outbound
@@ -17,6 +19,7 @@ import com.v2ray.ang.util.JsonUtil
 internal class OutboundConfigStep(
   private val settings: SettingsReader,
   private val convertProfile2Outbound: (ConnectionProfile) -> Outbound?,
+  private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) {
   fun applyOutbounds(
     v2rayConfig: V2rayConfig,
@@ -40,14 +43,14 @@ internal class OutboundConfigStep(
     } else {
       v2rayConfig.outbounds.add(outbound)
     }
-    return applyOutboundFragment(v2rayConfig)
+    return applyOutboundFragment(v2rayConfig, connectionProfile)
   }
 
   fun applyMoreOutbounds(
     v2rayConfig: V2rayConfig,
     subscriptionId: String,
   ): V2rayConfig {
-    if (settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false)) {
+    if (isFragmentEnabled() || fragmentOwnsTheDial(v2rayConfig)) {
       return v2rayConfig
     }
     if (subscriptionId.isEmpty()) return v2rayConfig
@@ -151,7 +154,7 @@ internal class OutboundConfigStep(
           {"version":"1.1","method":"GET","headers":
           {
           "User-Agent"
-          :["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) 
+          :["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko)
           Chrome/126.0.6478.122 Mobile Safari/537.36"],
           "Accept-Encoding":["gzip, deflate"],
           "Connection":["keep-alive"],
@@ -173,9 +176,12 @@ internal class OutboundConfigStep(
     return true
   }
 
-  fun applyOutboundFragment(v2rayConfig: V2rayConfig): V2rayConfig {
+  fun applyOutboundFragment(
+    v2rayConfig: V2rayConfig,
+    connectionProfile: ConnectionProfile,
+  ): V2rayConfig {
     try {
-      if (!settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false)) {
+      if (!fragmentAppliesTo(connectionProfile)) {
         return v2rayConfig
       }
       if (v2rayConfig.outbounds[0].streamSettings?.security != AppConfig.TLS &&
@@ -191,27 +197,26 @@ internal class OutboundConfigStep(
           mux = null,
         )
 
-      var packets = settings.getString(AppConfig.PREF_FRAGMENT_PACKETS) ?: "tlshello"
-      if (v2rayConfig.outbounds[0].streamSettings?.security == AppConfig.REALITY && packets == "tlshello") {
-        packets = "1-3"
-      } else if (v2rayConfig.outbounds[0].streamSettings?.security == AppConfig.TLS && packets != "tlshello") {
-        packets = "tlshello"
-      }
+      val strategy =
+        adaptedTo(
+          resolveStrategy(connectionProfile),
+          v2rayConfig.outbounds[0].streamSettings?.security,
+        )
 
       fragmentOutbound.settings =
         OutSettings(
           fragment =
             OutSettings.Fragment(
-              packets = packets,
-              length = settings.getString(AppConfig.PREF_FRAGMENT_LENGTH) ?: "50-100",
-              interval = settings.getString(AppConfig.PREF_FRAGMENT_INTERVAL) ?: "10-20",
+              packets = strategy.packets,
+              length = strategy.length,
+              interval = strategy.interval,
             ),
           noises =
             listOf(
               OutSettings.Noise(
-                type = "rand",
-                packet = "10-20",
-                delay = "10-16",
+                type = strategy.noiseType,
+                packet = strategy.noisePacket,
+                delay = strategy.noiseDelay,
               ),
             ),
         )
@@ -240,4 +245,76 @@ internal class OutboundConfigStep(
     }
     return v2rayConfig
   }
+
+  /**
+   * Chooses the fragment strategy for one profile. Expert preferences win outright. Otherwise a
+   * catalogue id the profile carries, e.g. from a future measurement sweep, is taken from the
+   * catalogue. Otherwise evasive mode rotates the catalogue deterministically for the profile.
+   * The fallback is the catalogue's default row, which under the builtin catalogue is exactly the
+   * combination shipped before catalogues existed.
+   */
+  private fun resolveStrategy(connectionProfile: ConnectionProfile): AntiDpiStrategy {
+    val fromPreferences =
+      AntiDpiStrategy.fromPreferences(
+        packets = settings.getString(AppConfig.PREF_FRAGMENT_PACKETS),
+        length = settings.getString(AppConfig.PREF_FRAGMENT_LENGTH),
+        interval = settings.getString(AppConfig.PREF_FRAGMENT_INTERVAL),
+      )
+    if (fromPreferences != AntiDpiStrategy.DEFAULT) return fromPreferences
+    val catalogue = antiDpiCatalogue()
+    connectionProfile.antiDpiStrategyId
+      ?.let { catalogue.byId(it) }
+      ?.let { return it }
+    if (evasiveEnabled()) return catalogue.rotatedFor(connectionProfile.evasiveSeed())
+    return catalogue.byId(AntiDpiStrategy.DEFAULT.id) ?: AntiDpiStrategy.DEFAULT
+  }
+
+  private fun evasiveEnabled(): Boolean = settings.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
+
+  /**
+   * The fragment outbound owns the proxy connection through `dialerProxy`, so it is enabled by
+   * either the explicit expert setting or evasive anti-DPI mode. Keeping one predicate here means
+   * `applyMoreOutbounds` (which must not chain outbounds once fragment proxies the dial) stays
+   * consistent with `applyOutboundFragment`.
+   */
+  private fun isFragmentEnabled(): Boolean =
+    settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false) ||
+      evasiveEnabled()
+
+  /**
+   * A strategy id stamped on the profile by an anti-DPI sweep enables the fragment outbound on its
+   * own. The sweep measures strategies through this same config path, so the strategy it stamps
+   * must also apply to ordinary connects, without the expert toggle or evasive mode.
+   */
+  private fun fragmentAppliesTo(connectionProfile: ConnectionProfile): Boolean =
+    isFragmentEnabled() || connectionProfile.antiDpiStrategyId != null
+
+  /**
+   * True once `applyOutbounds` has installed the fragment outbound that proxies the dial through
+   * `dialerProxy`, regardless of which gate enabled it.
+   */
+  private fun fragmentOwnsTheDial(v2rayConfig: V2rayConfig): Boolean =
+    v2rayConfig.outbounds
+      .any { it.tag == AppConfig.TAG_FRAGMENT }
+
+  /**
+   * Constrains a [AntiDpiStrategy] to the security layer of the main outbound. Under `tls` only the
+   * ClientHello is a useful thing to split, so a count range is reverted to `tlshello`; under
+   * `reality` the ClientHello is already bound into the handshake, so `tlshello` is replaced by a
+   * record count range.
+   */
+  private fun adaptedTo(
+    strategy: AntiDpiStrategy,
+    security: String?,
+  ): AntiDpiStrategy {
+    val reality = security == AppConfig.REALITY && strategy.packets == AntiDpiStrategy.PACKETS_TLS_HELLO
+    val tls = security == AppConfig.TLS && strategy.packets != AntiDpiStrategy.PACKETS_TLS_HELLO
+    return when {
+      reality -> strategy.copy(packets = REALITY_FRAGMENT_PACKETS)
+      tls -> strategy.copy(packets = AntiDpiStrategy.PACKETS_TLS_HELLO)
+      else -> strategy
+    }
+  }
 }
+
+private const val REALITY_FRAGMENT_PACKETS = "1-3"

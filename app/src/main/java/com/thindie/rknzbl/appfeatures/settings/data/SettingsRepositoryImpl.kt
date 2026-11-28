@@ -46,6 +46,30 @@ class SettingsRepositoryImpl(
     autosaveSetting.set(enabled)
   }
 
+  // --- Auto-balance ---
+  private val autoBalanceSetting =
+    Setting<Boolean>(
+      read = { storage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_ENABLED, false) },
+      write = { storage.encodeSettings(AppConfig.PREF_AUTO_BALANCE_ENABLED, it) },
+    )
+  override val autoBalanceEnabled: Flow<Boolean> get() = autoBalanceSetting.flow
+
+  override suspend fun toggleAutoBalance(enabled: Boolean) {
+    autoBalanceSetting.set(enabled)
+  }
+
+  // --- Auto-balance cross-source fallback ---
+  private val autoBalanceSourceFallbackSetting =
+    Setting<Boolean>(
+      read = { storage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) },
+      write = { storage.encodeSettings(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, it) },
+    )
+  override val autoBalanceSourceFallbackEnabled: Flow<Boolean> get() = autoBalanceSourceFallbackSetting.flow
+
+  override suspend fun toggleAutoBalanceSourceFallback(enabled: Boolean) {
+    autoBalanceSourceFallbackSetting.set(enabled)
+  }
+
   // --- MUX support ---
   private val muxSetting =
     Setting<Boolean>(
@@ -56,6 +80,18 @@ class SettingsRepositoryImpl(
 
   override suspend fun toggleMux(enabled: Boolean) {
     muxSetting.set(enabled)
+  }
+
+  // --- Evasive anti-DPI support ---
+  private val evasiveAntiDpiSetting =
+    Setting<Boolean>(
+      read = { storage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false) },
+      write = { storage.encodeSettings(AppConfig.PREF_ANTI_DPI_EVASIVE, it) },
+    )
+  override val evasiveAntiDpiEnabled: Flow<Boolean> get() = evasiveAntiDpiSetting.flow
+
+  override suspend fun toggleEvasiveAntiDpi(enabled: Boolean) {
+    evasiveAntiDpiSetting.set(enabled)
   }
 
   // --- Local storage mode support ---

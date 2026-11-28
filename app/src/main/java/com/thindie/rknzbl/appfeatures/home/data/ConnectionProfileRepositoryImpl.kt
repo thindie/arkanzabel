@@ -3,12 +3,21 @@ package com.thindie.rknzbl.appfeatures.home.data
 import com.thindie.engine.core.Cache
 import com.thindie.engine.core.Log
 import com.thindie.engine.core.WorkState
+import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
+import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategy
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
+import com.v2ray.ang.dto.StrategyProbe
+import com.v2ray.ang.dto.SweepOutcome
+import com.v2ray.ang.dto.scoreSweep
 import com.v2ray.ang.runtime.KeyValueStorage
 import com.v2ray.ang.runtime.ProfileUriParser
 import com.v2ray.ang.util.JsonUtil
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +28,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -26,6 +39,7 @@ class ConnectionProfileRepositoryImpl(
   private val storage: KeyValueStorage,
   private val httpGateway: ProfileHttpGateway,
   private val vpnGateway: VpnServiceGateway,
+  private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) : ConnectionProfileRepository {
   private val isLocalSave get() = storage.isLocalSaveEnabled()
   private val localStorageKey get() = if (isLocalSave) "prefs_stored" else "webdav_stored"
@@ -99,23 +113,26 @@ class ConnectionProfileRepositoryImpl(
     pingInternal()
   }
 
-  private suspend fun pingInternal(cap: Int? = null): List<ConnectionProfile> {
-    val measured =
-      profilesInMemoryCache.entries.firstOrNull { entry ->
-        entry.key != MEASURED_PROFILES_CACHE_KEY &&
-          entry.key != SKIPPED_PROFILES_CACHE_KEY &&
-          entry.key == storage.getCustomSourceUrl()
-      }?.let { (_, cache) ->
-        val profiles = cache.value.value ?: return@let null
-        if (!ensureVpnRunning(profiles)) return@let null
-        measureProfilesConcurrently(
-          profiles = profiles,
-          cap = cap,
-          parallelCount = storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT),
-        )
-      }
-    return measured.orEmpty()
-  }
+  private val measurementMutex = Mutex()
+
+  private suspend fun pingInternal(cap: Int? = null): List<ConnectionProfile> =
+    measurementMutex.withLock {
+      val measured =
+        profilesInMemoryCache.entries.firstOrNull { entry ->
+          entry.key != MEASURED_PROFILES_CACHE_KEY &&
+            entry.key != SKIPPED_PROFILES_CACHE_KEY &&
+            entry.key == storage.getCustomSourceUrl()
+        }?.let { (_, cache) ->
+          val profiles = cache.value.value ?: return@let null
+          if (!ensureVpnRunning(profiles)) return@let null
+          measureProfilesConcurrently(
+            profiles = profiles,
+            cap = cap,
+            parallelCount = storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT),
+          )
+        }
+      measured.orEmpty()
+    }
 
   /**
    * Measures outbound delay for [profiles] concurrently, capping simultaneous ephemeral cores at
@@ -156,6 +173,205 @@ class ConnectionProfileRepositoryImpl(
     }
     return results.toList()
   }
+
+  /**
+   * Measures every shipped anti-DPI strategy against one [profile] and stamps the winner onto the
+   * profile's own JSON, the channel the config builder already reads. Each strategy gets
+   * [SAMPLES_PER_STRATEGY] delay samples through the same ephemeral-core measure path as [ping],
+   * capped at the parallel-ping setting because the probes share `libgojni.so` with the running
+   * VPN core. Stops pulling new strategies once [MAX_CONSECUTIVE_SWEEP_FAILURES] consecutive ones
+   * failed to connect, which almost always means the server itself is unreachable rather than the
+   * fragment combinations being blocked.
+   */
+  override suspend fun sweepAntiDpiStrategy(profile: ConnectionProfile): SweepOutcome? =
+    measurementMutex.withLock {
+      if (!ensureVpnRunning(listOf(profile))) return@withLock null
+      val probes =
+        measureStrategiesConcurrently(
+          profile = profile,
+          strategies = antiDpiCatalogue().strategies,
+          parallelCount = storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT),
+        )
+      val outcome = scoreSweep(probes)
+      Log.i({ "anti-DPI sweep [${profile.subscriptionId}]: ${outcome.describeProbes()}" }, LOG_TAG)
+      outcome.winnerId?.let { winner ->
+        stampSweptStrategy(profile, winner)
+        // Delays taken through other strategies no longer describe this profile's connection.
+        invalidateMeasuredCaches()
+      }
+      outcome
+    }
+
+  private suspend fun measureStrategiesConcurrently(
+    profile: ConnectionProfile,
+    strategies: List<AntiDpiStrategy>,
+    parallelCount: Int,
+  ): List<StrategyProbe> {
+    val probes = arrayOfNulls<StrategyProbe>(strategies.size)
+    val nextIndex = AtomicInteger(0)
+    val consecutiveFailures = AtomicInteger(0)
+    coroutineScope {
+      repeat(minOf(parallelCount.coerceAtLeast(1), strategies.size)) {
+        launch {
+          while (true) {
+            if (consecutiveFailures.get() >= MAX_CONSECUTIVE_SWEEP_FAILURES) return@launch
+            val index = nextIndex.getAndIncrement()
+            if (index >= strategies.size) return@launch
+            val samples =
+              List(SAMPLES_PER_STRATEGY) {
+                httpGateway.ping(profile.copy(antiDpiStrategyId = strategies[index].id, delay = null)).delay ?: -1L
+              }
+            val probe = StrategyProbe(strategyId = strategies[index].id, samples = samples)
+            probes[index] = probe
+            if (probe.passed || probe.unstable) consecutiveFailures.set(0) else consecutiveFailures.incrementAndGet()
+          }
+        }
+      }
+    }
+    return probes.filterNotNull()
+  }
+
+  /**
+   * Writes the swept strategy into every JSON copy of [profile] that survives the sweep: first the
+   * in-memory copy of the source list, then the stored profiles body. The in-memory copy decides
+   * the next connection in this session, so it must survive even when the storage side of the write
+   * is a remote endpoint that cannot be reached. Both ride the same
+   * [ConnectionProfile.antiDpiStrategyId] field the daemon resolves at config-build time, so no
+   * extra storage key is needed for the decision to reach the next connection.
+   */
+  private suspend fun stampSweptStrategy(
+    profile: ConnectionProfile,
+    strategyId: String,
+  ) {
+    val sourceUrl = storage.getCustomSourceUrl()
+    val sourceProfiles = sourceUrl?.let { cacheValueSyncInternal(it) }
+    if (sourceUrl != null && sourceProfiles != null) {
+      setCacheInternal(
+        sourceUrl,
+        sourceProfiles.map {
+          if (it.subscriptionId == profile.subscriptionId) it.copy(antiDpiStrategyId = strategyId) else it
+        },
+      )
+    }
+    updateStoredProfile(profile, profile.copy(antiDpiStrategyId = strategyId, delay = null))
+  }
+
+  /**
+   * Replaces the stored copy of [profile], matched by [ConnectionProfile.subscriptionId] the same
+   * way save and delete already match profiles, with [updated], then refreshes the derived caches.
+   * A no-op when the profile is not stored, e.g. a source profile the user never saved.
+   */
+  private suspend fun updateStoredProfile(
+    profile: ConnectionProfile,
+    updated: ConnectionProfile,
+  ) {
+    val currentBody =
+      if (isLocalSave) storage.getLocalProfiles().orEmpty() else httpGateway.readWebDav()
+    val profiles = parseAndDeduplicate(currentBody, STORED_PROFILES_SEPARATOR)
+    if (profiles.none { it.subscriptionId == profile.subscriptionId }) return
+    val updatedBody =
+      profiles.joinToString(separator = STORED_PROFILES_SEPARATOR) {
+        if (it.subscriptionId == profile.subscriptionId) JsonUtil.toJson(updated) else JsonUtil.toJson(it)
+      }
+    if (isLocalSave) {
+      storage.setLocalProfiles(updatedBody)
+    } else {
+      httpGateway.writeWebDav(updatedBody)
+    }
+    refreshStoredCacheInternal(updatedBody)
+  }
+
+  override suspend fun rebalance(): Boolean {
+    val active = activeProfileCache.value.value ?: activeProfileInternal() ?: return false
+    val measured = pingInternal()
+    val current =
+      measured.firstOrNull { it.subscriptionId == active.subscriptionId }
+        ?: cacheValueSyncInternal(MEASURED_PROFILES_CACHE_KEY)
+          ?.firstOrNull { it.subscriptionId == active.subscriptionId }
+    val currentDelay = current?.delay ?: -1L
+    val best =
+      measured
+        .filter { it.delay?.let { d -> d > 0 } == true && it.subscriptionId != active.subscriptionId }
+        .minByOrNull { it.delay ?: Long.MAX_VALUE }
+    if (best != null) {
+      val bestDelay = best.delay ?: return false
+      if (!shouldRebalance(currentDelay, bestDelay)) return false
+      Log.i(
+        { "Auto-balance: switching, current delay=$currentDelay, best delay=$bestDelay" },
+        LOG_TAG,
+      )
+      connect(best)
+      return true
+    }
+    // The active source holds no reachable server anymore: if the active profile is dead too,
+    // probe sibling built-in sources of the same routing policy.
+    return fallbackToLiveSource(currentDelay)
+  }
+
+  /**
+   * Cross-source fallback for the "whole pool is dead" case: probes the other built-in presets of
+   * the same [SourcePolicy][com.thindie.rknzbl.appfeatures.settings.data.source.SourcePolicy],
+   * measures their pools and hot-switches to the fastest reachable server, promoting that source to
+   * the active one. Never crosses routing-policy families, and a custom (unknown-policy) source is
+   * left alone. Gated on its own user setting because changing source also changes the server pool
+   * provenance, even within one family.
+   */
+  private suspend fun fallbackToLiveSource(currentDelay: Long): Boolean {
+    if (currentDelay > 0L) return false
+    if (!storage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false)) return false
+    val currentUrl = storage.getCustomSourceUrl() ?: return false
+    val policy = ProfileSourcePresets.policyOf(currentUrl) ?: return false
+    val parallelCount =
+      storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT)
+    for (preset in ProfileSourcePresets.alternatives(currentUrl, policy)) {
+      val profiles = probeSourceInternal(preset.url)
+      if (profiles.isEmpty()) continue
+      val best =
+        probeDelaysInternal(profiles, parallelCount)
+          .filter { it.delay?.let { d -> d > 0 } == true }
+          .minByOrNull { it.delay ?: Long.MAX_VALUE }
+          ?: continue
+      Log.i(
+        { "Auto-balance: source pool exhausted, falling back to ${preset.url}" },
+        LOG_TAG,
+      )
+      // Drop the stale measurements of the dead pool before the source switch re-points the views.
+      invalidateInternal(MEASURED_PROFILES_CACHE_KEY)
+      storage.setCustomSourceUrl(preset.url)
+      connect(best)
+      return true
+    }
+    return false
+  }
+
+  /**
+   * Fetches [url] bypassing its cache. An unreachable source is an expected outcome of probing a
+   * list of third-party endpoints, so it yields an empty list instead of aborting the sweep; the
+   * gateway already funnels every network failure into [AppError].
+   */
+  private suspend fun probeSourceInternal(url: String): List<ConnectionProfile> =
+    try {
+      invalidateInternal(url)
+      fetchFromSource(url)
+    } catch (e: AppError) {
+      Log.w({ "Auto-balance: source unreachable ($url): ${e.message}" }, LOG_TAG)
+      emptyList()
+    }
+
+  /**
+   * Measures [profiles] without touching the measured cache: candidates of a not-yet-active source
+   * must not leak into the UI views that render the active source's measurements.
+   */
+  private suspend fun probeDelaysInternal(
+    profiles: List<ConnectionProfile>,
+    parallelCount: Int,
+  ): List<ConnectionProfile> =
+    coroutineScope {
+      val permits = Semaphore(parallelCount)
+      profiles
+        .map { profile -> async { permits.withPermit { httpGateway.ping(profile) } } }
+        .awaitAll()
+    }
 
   override suspend fun asapProfile() {
     val cachedMeasured = cacheValueSyncInternal(MEASURED_PROFILES_CACHE_KEY)?.ifEmpty { null }
@@ -302,6 +518,11 @@ class ConnectionProfileRepositoryImpl(
     invalidateCacheInternal()
   }
 
+  override fun invalidateMeasuredCaches() {
+    invalidateInternal(MEASURED_PROFILES_CACHE_KEY)
+    invalidateInternal(SKIPPED_PROFILES_CACHE_KEY)
+  }
+
   // VPN service operations
   override suspend fun connect(profile: ConnectionProfile) {
     activeProfileCache.set(profile)
@@ -396,8 +617,25 @@ private fun parseRemote(
 private const val STORED_PROFILES_SEPARATOR = "########"
 private const val FETCH_PROFILES_SEPARATOR = "\n"
 
+internal fun shouldRebalance(
+  currentDelay: Long,
+  bestDelay: Long,
+): Boolean {
+  if (currentDelay <= 0L) return true
+  if (bestDelay <= 0L) return false
+  if (currentDelay - bestDelay < AppConfig.AUTO_BALANCE_MIN_ADVANTAGE_MS) return false
+  return bestDelay * 100L <= currentDelay * (100L - AppConfig.AUTO_BALANCE_ADVANTAGE_PERCENT)
+}
+
 private const val SKIPPED_PROFILES_CACHE_KEY = "skipped_measured_cache"
 private const val MEASURED_PROFILES_CACHE_KEY = "measured_profiles_measured_cache"
+
+// An anti-DPI strategy is trusted only when both delay samples connected: a single reachable sample
+// can be a transient route rather than a working fragment combination.
+private const val SAMPLES_PER_STRATEGY = 2
+
+// Consecutive totally unreachable strategies mean the server is dead, so further probes are waste.
+private const val MAX_CONSECUTIVE_SWEEP_FAILURES = 10
 
 // Bounds simultaneous ephemeral measurement cores sharing libgojni.so with the running VPN core.
 // Read live from settings (AppConfig.DEFAULT_PARALLEL_PING_COUNT) so it stays configurable.

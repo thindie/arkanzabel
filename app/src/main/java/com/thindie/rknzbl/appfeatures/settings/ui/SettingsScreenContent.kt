@@ -2,6 +2,11 @@ package com.thindie.rknzbl.appfeatures.settings.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +44,7 @@ import com.thindie.engine.core.ServiceCommand
 import com.thindie.engine.uikit.Action
 import com.thindie.engine.uikit.AppScreen
 import com.thindie.engine.uikit.AppTheme
+import com.thindie.engine.uikit.CircularProgress
 import com.thindie.engine.uikit.HSpacer
 import com.thindie.engine.uikit.LocalThemeSwitcher
 import com.thindie.engine.uikit.ThemeSwitcher
@@ -183,6 +189,43 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
       )
 
       ToggleRow(
+        label = stringResource(R.string.home_select_autobalance_title),
+        subtitle = stringResource(R.string.home_select_autobalance_subtitle),
+        checked = state.autoBalanceEnabled ?: false,
+        onCheckedChange = {
+          if (state.autoBalanceEnabled != true) {
+            scope.sendEvent(
+              ServiceCommand.UiEvent.Decision(
+                content = { AutoBalanceWarningDialog() },
+                primaryAction =
+                  Action(
+                    listener = { scope.send(ScreenCommand.ToggleAutoBalance) },
+                    resRef = R.string.btn_enable,
+                  ),
+                secondaryAction = Action(listener = {}, resRef = R.string.btn_cancel),
+              ),
+            )
+          } else {
+            scope.send(ScreenCommand.ToggleAutoBalance)
+          }
+        },
+      )
+
+      // The cross-source fallback only makes sense while the balance worker itself runs.
+      AnimatedVisibility(
+        visible = state.autoBalanceEnabled == true,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+      ) {
+        ToggleRow(
+          label = stringResource(R.string.settings_autobalance_fallback_title),
+          subtitle = stringResource(R.string.settings_autobalance_fallback_subtitle),
+          checked = state.autoBalanceSourceFallbackEnabled ?: false,
+          onCheckedChange = { scope.send(ScreenCommand.ToggleAutoBalanceSourceFallback) },
+        )
+      }
+
+      ToggleRow(
         label = stringResource(R.string.settings_local_storage_title),
         subtitle = stringResource(R.string.settings_local_storage_subtitle),
         checked = state.isLocalSave ?: false,
@@ -239,6 +282,21 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
       )
 
       MuxFaqRow { sendMuxFaq(scope) }
+
+      // === Evasive anti-DPI ===
+      VSpacer(24.dp)
+      Divider()
+      VSpacer(16.dp)
+      SectionTitle(stringResource(R.string.settings_section_anti_dpi))
+      VSpacer(16.dp)
+
+      ToggleRow(
+        label = stringResource(R.string.settings_evasive_anti_dpi_title),
+        subtitle = stringResource(R.string.settings_evasive_anti_dpi_subtitle),
+        checked = state.evasiveAntiDpiEnabled ?: false,
+        loading = state.remeasureInProgress,
+        onCheckedChange = { scope.send(ScreenCommand.ToggleEvasiveAntiDpi) },
+      )
 
       // === Performance ===
       VSpacer(24.dp)
@@ -428,6 +486,7 @@ private fun ToggleRow(
   label: String,
   subtitle: String,
   checked: Boolean,
+  loading: Boolean = false,
   onCheckedChange: () -> Unit,
 ) {
   Row(
@@ -456,7 +515,33 @@ private fun ToggleRow(
         color = AppTheme.colors.contentSecondary,
       )
     }
+    if (loading) {
+      HSpacer(12.dp)
+      CircularProgress(modifier = Modifier.size(22.dp))
+    }
     Toggle(checked = checked)
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ToggleRowPreview() {
+  AppTheme {
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+      ToggleRow(
+        label = "Trick harder",
+        subtitle = "May take longer",
+        checked = true,
+        onCheckedChange = {},
+      )
+      ToggleRow(
+        label = "Trick harder",
+        subtitle = "May take longer",
+        checked = true,
+        loading = true,
+        onCheckedChange = {},
+      )
+    }
   }
 }
 
@@ -759,6 +844,23 @@ private fun SpeedNotificationRestartDialog() {
     VSpacer(16.dp)
     Text(
       text = stringResource(R.string.settings_speed_notification_restart_message),
+      style = AppTheme.typography.bodyMedium,
+      color = AppTheme.colors.contentPrimary,
+    )
+  }
+}
+
+@Composable
+private fun AutoBalanceWarningDialog() {
+  Column {
+    Text(
+      text = stringResource(R.string.settings_autobalance_warning_title),
+      style = AppTheme.typography.headlineMedium,
+      color = AppTheme.colors.contentPrimary,
+    )
+    VSpacer(16.dp)
+    Text(
+      text = stringResource(R.string.settings_autobalance_warning_message),
       style = AppTheme.typography.bodyMedium,
       color = AppTheme.colors.contentPrimary,
     )

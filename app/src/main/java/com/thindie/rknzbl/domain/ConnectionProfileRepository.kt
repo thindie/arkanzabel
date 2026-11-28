@@ -2,6 +2,7 @@ package com.thindie.rknzbl.domain
 
 import com.thindie.engine.core.WorkState
 import com.v2ray.ang.dto.ConnectionProfile
+import com.v2ray.ang.dto.SweepOutcome
 import kotlinx.coroutines.flow.Flow
 
 interface ConnectionProfileRepository {
@@ -14,6 +15,13 @@ interface ConnectionProfileRepository {
   suspend fun saveAuto(guid: String)
 
   fun invalidateCaches()
+
+  /**
+   * Drops measured delays (and the ASAP skip list) without touching the profile lists themselves.
+   * Used when the anti-DPI mode changes: delays measured under the previous mode are no longer
+   * comparable, so they must be re-taken rather than reused.
+   */
+  fun invalidateMeasuredCaches()
 
   fun invalidateStoredCache()
 
@@ -35,7 +43,17 @@ interface ConnectionProfileRepository {
 
   suspend fun ping()
 
+  /**
+   * Probes every shipped anti-DPI strategy against one profile through the ephemeral-core measure
+   * path and stamps the winner into the profile's own JSON: the stored copy and the in-memory
+   * source-list copy, so the next connect of that profile resolves to the measured strategy.
+   * Null when the VPN required for measuring cannot be started.
+   */
+  suspend fun sweepAntiDpiStrategy(profile: ConnectionProfile): SweepOutcome?
+
   fun isLocalStorage(): Boolean
 
   suspend fun asapProfile()
+
+  suspend fun rebalance(): Boolean
 }

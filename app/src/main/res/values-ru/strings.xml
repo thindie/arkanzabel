@@ -99,6 +99,14 @@
     <string name="settings_section_general">Общие</string>
     <string name="home_select_autosave_title">Автосохранение профиля</string>
     <string name="home_select_autosave_subtitle">Запоминать последний использованный сервер</string>
+    <string name="home_select_autobalance_title">Автобалансировка профилей</string>
+    <string name="home_select_autobalance_subtitle">Автоматическое переключение на самый быстрый сервер</string>
+    <string name="settings_autobalance_warning_title">Экспериментальная функция</string>
+    <string name="settings_autobalance_warning_message">Автобалансировка периодически измеряет задержку серверов в фоне. Функция экспериментальная и быстрее расходует батарею. Включить?</string>
+    <string name="settings_autobalance_fallback_title">Резерв встроенного источника</string>
+    <string name="settings_autobalance_fallback_subtitle">Если все серверы текущего источника недоступны, переключиться на другой встроенный источник того же типа маршрутизации</string>
+    <string name="btn_enable">Включить</string>
+    <string name="btn_cancel">Отмена</string>
     <string name="settings_start_with_favorite_profiles_title">Запускать с избранными</string>
     <string name="settings_start_with_favorite_profiles_subtitle">Открывать сохранённые профили при запуске приложения</string>
     <string name="settings_local_storage_title">Локальное хранение</string>
@@ -133,6 +141,11 @@
     <string name="settings_mux_subtitle">Общий канал для нескольких потоков</string>
     <string name="mux_faq_title">Что такое Mux?</string>
     <string name="mux_faq_body">Мультиплексирование (Mux) позволяет нескольким TCP-соединениям использовать один базовый транспортный канал. Это снижает задержку и улучшает производительность, особенно на сетях с высокой задержкой, таких как спутниковые или мобильные.</string>
+
+    <!-- Anti-DPI settings -->
+    <string name="settings_section_anti_dpi">Обход блокировок</string>
+    <string name="settings_evasive_anti_dpi_title">Усиленно хитрить</string>
+    <string name="settings_evasive_anti_dpi_subtitle">будет дольше</string>
     <string name="mux_faq_ok">Понятно</string>
 
     <!-- Performance settings -->
@@ -345,4 +358,9 @@
         <string name="profiles_ping_cancel_hint">Нажмите, чтобы отменить</string>
 
         <string name="app_version_update_snack">Доступно обновление</string>
+        <string name="app_version_update_title">Доступно обновление</string>
+        <string name="app_version_update_button">Обновить</string>
+        <string name="faq_updates_download_link">Скачать последнюю сборку</string>
+        <string name="app_update_download_description">Нажмите уведомление, чтобы установить сборку после завершения загрузки</string>
+        <string name="app_update_download_failed">Не удалось начать загрузку</string>
 </resources>

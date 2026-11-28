@@ -24,9 +24,20 @@ Commit body
 
 ## Restricted code constructs
 
-- runblocking
-- try { } catch Exception in suspend context, return Result<X> in suspend context
-- mutable variables
+Never use:
+
+- `runBlocking`
+- mutable variables (prefer immutable values and immutable data classes)
+
+In suspend context, both of these are forbidden:
+
+- `try { } catch (e: Exception)` that swallows the error
+- returning `Result<X>` to signal failure
+
+Correct idiom in suspend context: throw and let the exception propagate upward. Handle it at the
+boundary — the coroutine launch site, the caller, or `withTimeoutOrNull` — never inside the suspend
+function itself. Signal expected outcomes with plain types or the project's existing conventions
+(for example `WorkState`, or a delay of `-1` meaning unreachable), not with a wrapper type.
 
 ## Build validation after changes
 

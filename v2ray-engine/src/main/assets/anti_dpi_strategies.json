@@ -1,0 +1,98 @@
+{
+  "catalogueInfo": {
+    "schema": "arkanzabel.anti-dpi.catalogue.v1",
+    "version": "20261128_v1"
+  },
+  "strategies": [
+    {
+      "id": "default",
+      "packets": "tlshello",
+      "length": "50-100",
+      "interval": "10-20",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    },
+    {
+      "id": "tight_split",
+      "packets": "tlshello",
+      "length": "20-50",
+      "interval": "5-10",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    },
+    {
+      "id": "wide_split",
+      "packets": "tlshello",
+      "length": "100-200",
+      "interval": "20-40",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    },
+    {
+      "id": "slow_gait",
+      "packets": "tlshello",
+      "length": "50-100",
+      "interval": "40-80",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    },
+    {
+      "id": "fast_gait",
+      "packets": "tlshello",
+      "length": "50-100",
+      "interval": "2-6",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    },
+    {
+      "id": "long_hello",
+      "packets": "tlshello",
+      "length": "200-400",
+      "interval": "10-30",
+      "noiseType": "rand",
+      "noisePacket": "5-15",
+      "noiseDelay": "5-12"
+    },
+    {
+      "id": "quiet_noise",
+      "packets": "tlshello",
+      "length": "50-100",
+      "interval": "10-20",
+      "noiseType": "rand",
+      "noisePacket": "3-8",
+      "noiseDelay": "1-5"
+    },
+    {
+      "id": "loud_noise",
+      "packets": "tlshello",
+      "length": "50-100",
+      "interval": "10-20",
+      "noiseType": "rand",
+      "noisePacket": "30-60",
+      "noiseDelay": "20-35"
+    },
+    {
+      "id": "reality_two",
+      "packets": "1-2",
+      "length": "100-300",
+      "interval": "5-20",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    },
+    {
+      "id": "reality_four",
+      "packets": "3-6",
+      "length": "50-200",
+      "interval": "10-30",
+      "noiseType": "rand",
+      "noisePacket": "10-20",
+      "noiseDelay": "10-16"
+    }
+  ]
+}

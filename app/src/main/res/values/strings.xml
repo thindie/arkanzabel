@@ -108,6 +108,14 @@
     <string name="settings_section_general">General</string>
     <string name="home_select_autosave_title">Auto-save profile</string>
     <string name="home_select_autosave_subtitle">Remember last used server</string>
+    <string name="home_select_autobalance_title">Profile auto-balance</string>
+    <string name="home_select_autobalance_subtitle">Switch to the fastest server automatically</string>
+    <string name="settings_autobalance_warning_title">Experimental feature</string>
+    <string name="settings_autobalance_warning_message">Auto-balance periodically measures server latency in the background. This feature is experimental and drains the battery faster. Enable it?</string>
+    <string name="settings_autobalance_fallback_title">Built-in source fallback</string>
+    <string name="settings_autobalance_fallback_subtitle">When every server of the current source is unreachable, switch to another built-in source with the same routing type</string>
+    <string name="btn_enable">Enable</string>
+    <string name="btn_cancel">Cancel</string>
     <string name="settings_start_with_favorite_profiles_title">Start with favorites</string>
     <string name="settings_start_with_favorite_profiles_subtitle">Open saved profiles on app launch</string>
     <string name="settings_local_storage_title">Local storage</string>
@@ -142,6 +150,11 @@
     <string name="settings_mux_subtitle">Share single connection across multiple streams</string>
     <string name="mux_faq_title">What is Mux?</string>
     <string name="mux_faq_body">Multiplexing (Mux) allows multiple TCP connections to share a single underlying transport connection. This reduces latency and improves performance, especially on high-latency networks like satellite or mobile data.</string>
+
+    <!-- Anti-DPI settings -->
+    <string name="settings_section_anti_dpi">Block bypass</string>
+    <string name="settings_evasive_anti_dpi_title">Trick harder</string>
+    <string name="settings_evasive_anti_dpi_subtitle">May take longer</string>
     <string name="mux_faq_ok">Got it</string>
 
     <!-- Performance settings -->
@@ -345,4 +358,9 @@
         <string name="faq_updates_body">New builds and the full source code are published at:</string>
 
         <string name="app_version_update_snack">Update available</string>
+        <string name="app_version_update_title">Update Available</string>
+        <string name="app_version_update_button">Update</string>
+        <string name="faq_updates_download_link">Download the latest build</string>
+        <string name="app_update_download_description">Tap the notification to install once the download finishes</string>
+        <string name="app_update_download_failed">Could not start the download</string>
 </resources>

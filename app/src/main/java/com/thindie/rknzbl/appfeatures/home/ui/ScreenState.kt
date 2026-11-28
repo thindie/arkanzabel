@@ -10,6 +10,8 @@ internal data class ScreenState(
   val profilesLoading: Boolean = false,
   val hasProfiles: Boolean = false,
   val nextBestProfileSeeking: Boolean = false,
+  // True while the periodic auto-balance worker sweep holds the job: traffic controls are gated
+  val autoBalancing: Boolean = false,
   val screenVpnState: ScreenVpnState = ScreenVpnState.NotStarted,
   val vpnError: String? = null,
   val updateShown: Boolean = false,

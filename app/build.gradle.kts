@@ -106,6 +106,14 @@ android {
     buildConfig = true
   }
 
+  testOptions {
+    // LogSinkProvider and the profile repository call android.util.Log directly; without this,
+    // unit tests crash on the first unmocked Log call instead of exercising the logic.
+    unitTests {
+      isReturnDefaultValues = true
+    }
+  }
+
   packaging {
     jniLibs {
       useLegacyPackaging = true
