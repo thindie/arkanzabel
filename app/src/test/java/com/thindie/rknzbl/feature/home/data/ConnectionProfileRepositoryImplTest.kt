@@ -5,6 +5,9 @@ import com.thindie.rknzbl.appfeatures.home.data.ConnectionProfileRepositoryImpl
 import com.thindie.rknzbl.appfeatures.home.data.ProfileHttpGateway
 import com.thindie.rknzbl.appfeatures.home.data.VpnServiceGateway
 import com.thindie.rknzbl.appfeatures.home.data.shouldRebalance
+import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
+import com.thindie.rknzbl.error.AppError
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.enums.Protocol
@@ -48,6 +51,7 @@ class ConnectionProfileRepositoryImplTest {
     every { KeyValueStorage.decodeServerList() } returns emptyList()
     every { KeyValueStorage.setLocalProfiles(any()) } just Runs
     every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
+    every { KeyValueStorage.setCustomSourceUrl(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
     every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
     every { KeyValueStorage.decodeWebDavConfig() } returns null
@@ -441,6 +445,60 @@ class ConnectionProfileRepositoryImplTest {
       verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
     }
 
+  @Test
+  fun `rebalance falls back to a sibling built-in source when the whole pool is dead`() =
+    runTest {
+      val current = ProfileSourcePresets.BLACK_VLESS_RUS
+      val unreachableSibling = ProfileSourcePresets.BLACK_SS_ALL_RUS
+      val liveSibling = ProfileSourcePresets.BLACK_VLESS_RUS_MOBILE
+      val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = current)
+      every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) } returns true
+      coEvery { httpGateway.fetchSource(unreachableSibling) } throws AppError.ServerError.TimeOut
+      coEvery { httpGateway.fetchSource(liveSibling) } returns jsonLines(profile("x"))
+      coEvery { httpGateway.ping(match { it.subscriptionId == "x" }) } answers {
+        firstArg<ConnectionProfile>().copy(delay = 250L)
+      }
+
+      assertTrue(repository.rebalance())
+      verify(exactly = 1) { KeyValueStorage.setCustomSourceUrl(liveSibling) }
+      verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "x" }) }
+    }
+
+  @Test
+  fun `rebalance does not fall back when the source fallback toggle is off`() =
+    runTest {
+      val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = ProfileSourcePresets.BLACK_VLESS_RUS)
+
+      assertFalse(repository.rebalance())
+      coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_SS_ALL_RUS) }
+      verify(exactly = 0) { KeyValueStorage.setCustomSourceUrl(any()) }
+    }
+
+  @Test
+  fun `rebalance never crosses routing policy when falling back`() =
+    runTest {
+      val current = ProfileSourcePresets.WHITE_CIDR_RU_ALL
+      val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = current)
+      every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) } returns true
+      coEvery { httpGateway.fetchSource(match { it != current }) } throws AppError.ServerError.TimeOut
+
+      assertFalse(repository.rebalance())
+      coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_SS_ALL_RUS) }
+      coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_VLESS_RUS) }
+      coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_VLESS_RUS_MOBILE) }
+    }
+
+  @Test
+  fun `rebalance does not fall back from a custom source`() =
+    runTest {
+      val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = SOURCE_URL)
+      every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) } returns true
+
+      assertFalse(repository.rebalance())
+      coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_VLESS_RUS) }
+      verify(exactly = 0) { KeyValueStorage.setCustomSourceUrl(any()) }
+    }
+
   /**
    * Populates the source cache, reports the VPN as running, connects [active]=profile("a") and
    * makes the sweep measure the given delays, so [ConnectionProfileRepositoryImpl.rebalance] has a
@@ -449,11 +507,12 @@ class ConnectionProfileRepositoryImplTest {
   private suspend fun prepareMeasuredSweep(
     delayA: Long,
     delayB: Long,
+    sourceUrl: String = SOURCE_URL,
   ): ConnectionProfileRepositoryImpl {
-    val repository = createRepository(localSave = true, sourceUrl = SOURCE_URL)
+    val repository = createRepository(localSave = true, sourceUrl = sourceUrl)
     val active = profile("a")
     val other = profile("b")
-    coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(active, other)
+    coEvery { httpGateway.fetchSource(sourceUrl) } returns jsonLines(active, other)
     every { vpnGateway.isRunning() } returns true
     coEvery { httpGateway.ping(any()) } answers {
       val measured = firstArg<ConnectionProfile>()

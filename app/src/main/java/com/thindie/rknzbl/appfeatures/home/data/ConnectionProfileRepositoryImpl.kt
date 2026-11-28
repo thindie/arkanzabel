@@ -3,12 +3,16 @@ package com.thindie.rknzbl.appfeatures.home.data
 import com.thindie.engine.core.Cache
 import com.thindie.engine.core.Log
 import com.thindie.engine.core.WorkState
+import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
+import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.runtime.KeyValueStorage
 import com.v2ray.ang.runtime.ProfileUriParser
 import com.v2ray.ang.util.JsonUtil
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +24,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -165,7 +171,6 @@ class ConnectionProfileRepositoryImpl(
   override suspend fun rebalance(): Boolean {
     val active = activeProfileCache.value.value ?: activeProfileInternal() ?: return false
     val measured = pingInternal()
-    if (measured.isEmpty()) return false
     val current =
       measured.firstOrNull { it.subscriptionId == active.subscriptionId }
         ?: cacheValueSyncInternal(MEASURED_PROFILES_CACHE_KEY)
@@ -175,16 +180,85 @@ class ConnectionProfileRepositoryImpl(
       measured
         .filter { it.delay?.let { d -> d > 0 } == true && it.subscriptionId != active.subscriptionId }
         .minByOrNull { it.delay ?: Long.MAX_VALUE }
-        ?: return false
-    val bestDelay = best.delay ?: return false
-    if (!shouldRebalance(currentDelay, bestDelay)) return false
-    Log.i(
-      { "Auto-balance: switching, current delay=$currentDelay, best delay=$bestDelay" },
-      LOG_TAG,
-    )
-    connect(best)
-    return true
+    if (best != null) {
+      val bestDelay = best.delay ?: return false
+      if (!shouldRebalance(currentDelay, bestDelay)) return false
+      Log.i(
+        { "Auto-balance: switching, current delay=$currentDelay, best delay=$bestDelay" },
+        LOG_TAG,
+      )
+      connect(best)
+      return true
+    }
+    // The active source holds no reachable server anymore: if the active profile is dead too,
+    // probe sibling built-in sources of the same routing policy.
+    return fallbackToLiveSource(currentDelay)
   }
+
+  /**
+   * Cross-source fallback for the "whole pool is dead" case: probes the other built-in presets of
+   * the same [SourcePolicy][com.thindie.rknzbl.appfeatures.settings.data.source.SourcePolicy],
+   * measures their pools and hot-switches to the fastest reachable server, promoting that source to
+   * the active one. Never crosses routing-policy families, and a custom (unknown-policy) source is
+   * left alone. Gated on its own user setting because changing source also changes the server pool
+   * provenance, even within one family.
+   */
+  private suspend fun fallbackToLiveSource(currentDelay: Long): Boolean {
+    if (currentDelay > 0L) return false
+    if (!storage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false)) return false
+    val currentUrl = storage.getCustomSourceUrl() ?: return false
+    val policy = ProfileSourcePresets.policyOf(currentUrl) ?: return false
+    val parallelCount =
+      storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT)
+    for (preset in ProfileSourcePresets.alternatives(currentUrl, policy)) {
+      val profiles = probeSourceInternal(preset.url)
+      if (profiles.isEmpty()) continue
+      val best =
+        probeDelaysInternal(profiles, parallelCount)
+          .filter { it.delay?.let { d -> d > 0 } == true }
+          .minByOrNull { it.delay ?: Long.MAX_VALUE }
+          ?: continue
+      Log.i(
+        { "Auto-balance: source pool exhausted, falling back to ${preset.url}" },
+        LOG_TAG,
+      )
+      // Drop the stale measurements of the dead pool before the source switch re-points the views.
+      invalidateInternal(MEASURED_PROFILES_CACHE_KEY)
+      storage.setCustomSourceUrl(preset.url)
+      connect(best)
+      return true
+    }
+    return false
+  }
+
+  /**
+   * Fetches [url] bypassing its cache. An unreachable source is an expected outcome of probing a
+   * list of third-party endpoints, so it yields an empty list instead of aborting the sweep; the
+   * gateway already funnels every network failure into [AppError].
+   */
+  private suspend fun probeSourceInternal(url: String): List<ConnectionProfile> =
+    try {
+      invalidateInternal(url)
+      fetchFromSource(url)
+    } catch (e: AppError) {
+      Log.w({ "Auto-balance: source unreachable ($url): ${e.message}" }, LOG_TAG)
+      emptyList()
+    }
+
+  /**
+   * Measures [profiles] without touching the measured cache: candidates of a not-yet-active source
+   * must not leak into the UI views that render the active source's measurements.
+   */
+  private suspend fun probeDelaysInternal(
+    profiles: List<ConnectionProfile>,
+    parallelCount: Int,
+  ): List<ConnectionProfile> =
+    coroutineScope {
+      val permits = Semaphore(parallelCount)
+      profiles
+        .map { profile -> async { permits.withPermit { httpGateway.ping(profile) } } }
+        .awaitAll()
+    }
 
   override suspend fun asapProfile() {
     val cachedMeasured = cacheValueSyncInternal(MEASURED_PROFILES_CACHE_KEY)?.ifEmpty { null }
