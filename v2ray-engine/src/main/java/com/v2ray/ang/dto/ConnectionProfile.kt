@@ -65,4 +65,11 @@ data class ConnectionProfile(
   fun getAllOutboundTags(): List<String> {
     return listOf(TAG_PROXY, TAG_DIRECT, TAG_BLOCKED)
   }
+
+  /**
+   * Stable identity parts for deterministic evasive choices such as fingerprint rotation. Based on
+   * where the profile came from plus its endpoint, so it survives re-imports of the same
+   * subscription and changes only when the profile itself changes.
+   */
+  fun evasiveSeed(): String = "$subscriptionId|$remarks|$server:$serverPort"
 }

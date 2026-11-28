@@ -69,9 +69,6 @@ object AppConfig {
    */
   const val PREF_ANTI_DPI_EVASIVE = "pref_anti_dpi_evasive"
 
-  /** uTLS fingerprint used only when evasive mode is on and the profile carries no `fp`. */
-  const val DEFAULT_EVASIVE_FINGERPRINT = "chrome"
-
   /** Profile measurement: number of parallel ping requests sent during measurement. */
   const val PREF_PARALLEL_PING_COUNT = "pref_parallel_ping_count"
   const val DEFAULT_PARALLEL_PING_COUNT = 4

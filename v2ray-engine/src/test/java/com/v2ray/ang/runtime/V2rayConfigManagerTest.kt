@@ -2,6 +2,7 @@ package com.v2ray.ang.runtime
 
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.ConnectionProfile
+import com.v2ray.ang.dto.EvasiveFingerprint
 import com.v2ray.ang.dto.V2rayConfig.Outbound.StreamSettings
 import com.v2ray.ang.enums.Protocol
 import com.v2ray.ang.enums.Security
@@ -12,6 +13,8 @@ import io.mockk.unmockkAll
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -67,7 +70,20 @@ class V2rayConfigManagerTest {
     V2rayConfigManager.populateTlsSettings(streamSettings, profile, sniExt = null)
 
     val json = JsonUtil.toJson(streamSettings)
-    assertTrue(json.contains("\"fingerprint\":\"${AppConfig.DEFAULT_EVASIVE_FINGERPRINT}\""))
+    val expected = EvasiveFingerprint.forSeed(profile.evasiveSeed())
+    assertContains(EvasiveFingerprint.entries.map { it.value }, expected.value)
+    assertTrue(json.contains("\"fingerprint\":\"${expected.value}\""))
+  }
+
+  @Test
+  fun `Evasive fingerprint is deterministic per profile and rotates across profiles`() {
+    val seed = "subscription-1|server-1"
+    // One profile must always receive the same fingerprint across connections and reloads.
+    assertEquals(EvasiveFingerprint.forSeed(seed), EvasiveFingerprint.forSeed(seed))
+    // A population of distinct profiles must cover the whole rotation space, so a fleet-wide
+    // JA3 match cannot be expressed in one entry.
+    val coverage = (1..200).map { EvasiveFingerprint.forSeed("subscription-$it|server-$it") }
+    assertEquals(EvasiveFingerprint.entries.toSet(), coverage.toSet())
   }
 
   @Test
@@ -79,8 +95,11 @@ class V2rayConfigManagerTest {
     V2rayConfigManager.populateTlsSettings(streamSettings, profile, sniExt = null)
 
     val json = JsonUtil.toJson(streamSettings)
+    val expectedForThisProfile = EvasiveFingerprint.forSeed(profile.evasiveSeed()).value
     assertTrue(json.contains("\"fingerprint\":\"edgetls\""))
-    assertFalse(json.contains("\"fingerprint\":\"${AppConfig.DEFAULT_EVASIVE_FINGERPRINT}\""))
+    // Exactly one fingerprint key must be serialized, and it must be the provider one.
+    assertEquals(1, Regex("\"fingerprint\":").findAll(json).count())
+    assertFalse(json.contains("\"fingerprint\":\"$expectedForThisProfile\""))
   }
 
   @Test

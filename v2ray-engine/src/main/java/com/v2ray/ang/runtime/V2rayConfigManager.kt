@@ -6,6 +6,7 @@ import com.google.gson.JsonArray
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.ConnectionProfile
+import com.v2ray.ang.dto.EvasiveFingerprint
 import com.v2ray.ang.dto.V2Ray
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.V2rayConfig.Outbound
@@ -945,10 +946,12 @@ object V2rayConfigManager {
     if (streamSettings.security == null) return
     val realityPk = connectionProfile.publicKey.nullIfBlank()
     // Evasive mode supplies a browser ClientHello fingerprint for profiles that ship without `fp`.
-    // A provider-provided fingerprint is never overridden: Reality handshakes can depend on it.
+    // The fingerprint rotates deterministically per profile so a fleet-wide JA3 match cannot take
+    // every user down at once. A provider-provided fingerprint is never overridden: Reality
+    // handshakes can depend on it.
     val fingerprint =
       connectionProfile.fingerPrint.nullIfBlank()
-        ?: AppConfig.DEFAULT_EVASIVE_FINGERPRINT.takeIf {
+        ?: EvasiveFingerprint.forSeed(connectionProfile.evasiveSeed()).value.takeIf {
           KeyValueStorage.decodeSettingsBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
         }
     val tlsSetting =
