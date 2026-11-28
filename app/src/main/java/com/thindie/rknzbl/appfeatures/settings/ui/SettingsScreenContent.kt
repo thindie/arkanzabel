@@ -2,6 +2,11 @@ package com.thindie.rknzbl.appfeatures.settings.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -207,7 +212,11 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
       )
 
       // The cross-source fallback only makes sense while the balance worker itself runs.
-      if (state.autoBalanceEnabled == true) {
+      AnimatedVisibility(
+        visible = state.autoBalanceEnabled == true,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+      ) {
         ToggleRow(
           label = stringResource(R.string.settings_autobalance_fallback_title),
           subtitle = stringResource(R.string.settings_autobalance_fallback_subtitle),
