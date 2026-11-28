@@ -32,6 +32,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -552,6 +553,30 @@ class ConnectionProfileRepositoryImplTest {
       assertEquals("fast", outcome?.winnerId)
       coVerify(exactly = 2) { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) }
       assertTrue(saved.captured.contains("\"antiDpiStrategyId\":\"fast\""))
+    }
+
+  @Test
+  fun `sweep keeps the in-memory stamp when the remote stored body cannot be read`() =
+    runTest {
+      val target = profile("sw")
+      val repository =
+        createRepository(
+          localSave = false,
+          sourceUrl = SOURCE_URL,
+          antiDpiCatalogue = { catalogueOf(listOf("slow", "fast")) },
+        )
+      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(target)
+      every { vpnGateway.isRunning() } returns true
+      repository.fetch(true)
+      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "slow" }) } returns target.copy(delay = 300L)
+      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) } returns target.copy(delay = 100L)
+      coEvery { httpGateway.readWebDav() } throws AppError.ServerError.TimeOut
+
+      assertFailsWith<AppError> { repository.sweepAntiDpiStrategy(target) }
+
+      // The next connect in this session reads the source cache, so the stamp must have been
+      // written before the unreachable storage side aborted the sweep.
+      assertEquals(listOf(target.copy(antiDpiStrategyId = "fast")), repository.received.first())
     }
 
   @Test

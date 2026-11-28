@@ -232,8 +232,10 @@ class ConnectionProfileRepositoryImpl(
   }
 
   /**
-   * Writes the swept strategy into every JSON copy of [profile] that survives the sweep: the stored
-   * profiles body and the in-memory copy of the source list. Both ride the same
+   * Writes the swept strategy into every JSON copy of [profile] that survives the sweep: first the
+   * in-memory copy of the source list, then the stored profiles body. The in-memory copy decides
+   * the next connection in this session, so it must survive even when the storage side of the write
+   * is a remote endpoint that cannot be reached. Both ride the same
    * [ConnectionProfile.antiDpiStrategyId] field the daemon resolves at config-build time, so no
    * extra storage key is needed for the decision to reach the next connection.
    */
@@ -241,15 +243,17 @@ class ConnectionProfileRepositoryImpl(
     profile: ConnectionProfile,
     strategyId: String,
   ) {
+    val sourceUrl = storage.getCustomSourceUrl()
+    val sourceProfiles = sourceUrl?.let { cacheValueSyncInternal(it) }
+    if (sourceUrl != null && sourceProfiles != null) {
+      setCacheInternal(
+        sourceUrl,
+        sourceProfiles.map {
+          if (it.subscriptionId == profile.subscriptionId) it.copy(antiDpiStrategyId = strategyId) else it
+        },
+      )
+    }
     updateStoredProfile(profile, profile.copy(antiDpiStrategyId = strategyId, delay = null))
-    val sourceUrl = storage.getCustomSourceUrl() ?: return
-    val sourceProfiles = cacheValueSyncInternal(sourceUrl) ?: return
-    setCacheInternal(
-      sourceUrl,
-      sourceProfiles.map {
-        if (it.subscriptionId == profile.subscriptionId) it.copy(antiDpiStrategyId = strategyId) else it
-      },
-    )
   }
 
   /**
