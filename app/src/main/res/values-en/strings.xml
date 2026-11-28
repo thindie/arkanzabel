@@ -360,4 +360,7 @@
         <string name="app_version_update_snack">Update available</string>
         <string name="app_version_update_title">Update Available</string>
         <string name="app_version_update_button">Update</string>
+        <string name="faq_updates_download_link">Download the latest build</string>
+        <string name="app_update_download_description">Tap the notification to install once the download finishes</string>
+        <string name="app_update_download_failed">Could not start the download</string>
 </resources>

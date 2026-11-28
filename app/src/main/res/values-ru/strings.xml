@@ -360,4 +360,7 @@
         <string name="app_version_update_snack">Доступно обновление</string>
         <string name="app_version_update_title">Доступно обновление</string>
         <string name="app_version_update_button">Обновить</string>
+        <string name="faq_updates_download_link">Скачать последнюю сборку</string>
+        <string name="app_update_download_description">Нажмите уведомление, чтобы установить сборку после завершения загрузки</string>
+        <string name="app_update_download_failed">Не удалось начать загрузку</string>
 </resources>

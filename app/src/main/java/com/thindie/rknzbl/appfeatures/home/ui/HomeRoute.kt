@@ -1,8 +1,6 @@
 package com.thindie.rknzbl.appfeatures.home.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import com.thindie.engine.core.RouteFactory
 import com.thindie.engine.core.ServiceCommand
 import com.thindie.engine.core.WorkState
@@ -18,6 +16,7 @@ import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.DISCONNECT
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.FETCH_KEY_HOME
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.NEXT_BEST_KEY
 import com.thindie.rknzbl.appversion.AppVersionResolver
+import com.thindie.rknzbl.appversion.startLatestUpdate
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -140,7 +139,11 @@ internal fun HomeRoute(
           screenScope.sendEvent(
             ServiceCommand.UiEvent.Snack(
               Action(
-                listener = { openReleaseInBrowser(context) },
+                listener = {
+                  startLatestUpdate(context) { message ->
+                    screenScope.sendEvent(ServiceCommand.UiEvent.SnackText(text = message))
+                  }
+                },
                 resRef = R.string.app_version_update_snack,
               ),
               duration = 6.seconds,
@@ -152,14 +155,3 @@ internal fun HomeRoute(
   },
   routeContent = ::HomeScreenContent,
 )
-
-/** Opens [RELEASE_URL] in the default browser. Application context is enough with NEW_TASK. */
-private fun openReleaseInBrowser(context: Context) {
-  context.startActivity(
-    Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_URL))
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-  )
-}
-
-/** Where a tap on the update prompt lands: the project's release page in the browser. */
-private const val RELEASE_URL = "https://github.com/thindie/arkanzabel/releases"
