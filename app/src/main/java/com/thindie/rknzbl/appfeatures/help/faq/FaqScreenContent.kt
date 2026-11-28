@@ -19,11 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.thindie.engine.core.ScreenScope
+import com.thindie.engine.core.ServiceCommand
 import com.thindie.engine.uikit.Action
 import com.thindie.engine.uikit.AppScreen
 import com.thindie.engine.uikit.AppTheme
@@ -34,11 +36,13 @@ import com.thindie.engine.uikit.HelpSectionHeading
 import com.thindie.engine.uikit.TopAppBar
 import com.thindie.engine.uikit.VSpacer
 import com.thindie.rknzbl.R
+import com.thindie.rknzbl.appversion.startLatestUpdate
 import com.thindie.rknzbl.v2rayengine.R as EngineR
 
 @Composable
 internal fun FaqScreenContent(scope: ScreenScope<FaqState, FaqCommand>) {
   AppScreen(scope) {
+    val context = LocalContext.current
     BackHandler { scope.send(FaqCommand.Back) }
     TopAppBar(
       primary =
@@ -126,6 +130,15 @@ internal fun FaqScreenContent(scope: ScreenScope<FaqState, FaqCommand>) {
         VSpacer(8.dp)
         HelpParagraph(stringResource(R.string.faq_updates_body))
         FaqRepoLink(REPO_URL)
+        VSpacer(4.dp)
+        FaqDownloadRow(
+          label = stringResource(R.string.faq_updates_download_link),
+          onClick = {
+            startLatestUpdate(context) { message ->
+              scope.sendEvent(ServiceCommand.UiEvent.SnackText(text = message))
+            }
+          },
+        )
 
         VSpacer(32.dp)
       }
@@ -134,6 +147,34 @@ internal fun FaqScreenContent(scope: ScreenScope<FaqState, FaqCommand>) {
 }
 
 private const val REPO_URL = "https://github.com/thindie/arkanzabel"
+
+/**
+ * Tap-to-download link for the newest release artifact. The download itself is reported by the
+ * system DownloadManager notification, so this row keeps no state of its own.
+ */
+@Composable
+private fun FaqDownloadRow(
+  label: String,
+  onClick: () -> Unit,
+) {
+  Text(
+    text = label,
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick),
+    style = AppTheme.typography.bodyMedium,
+    color = AppTheme.colors.accentPrimary,
+  )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FaqDownloadRowPreview() {
+  AppTheme {
+    FaqDownloadRow(label = "Download the latest build", onClick = {})
+  }
+}
 
 @Composable
 private fun FaqRepoLink(url: String) {
