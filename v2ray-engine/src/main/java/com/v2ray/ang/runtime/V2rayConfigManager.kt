@@ -5,6 +5,7 @@ import android.text.TextUtils
 import com.google.gson.JsonArray
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.EvasiveFingerprint
 import com.v2ray.ang.dto.V2Ray
@@ -338,6 +339,7 @@ object V2rayConfigManager {
    * [ConfigValidationError] if parsing fails.
    */
   private fun initV2rayConfig(context: Context): V2rayConfig {
+    AntiDpiStrategyCatalogue.initialize(context)
     val assets: String
     if (needTun()) {
       val name = "v2ray_config_with_tun.json"
@@ -624,18 +626,6 @@ object V2rayConfigManager {
         cause = runtime,
       )
     }
-  }
-
-  /**
-   * Updates the outbound with fragment settings for traffic optimization.
-   *
-   * Configures packet fragmentation for TLS and REALITY protocols if enabled.
-   *
-   * @param v2rayConfig The V2ray configuration object to be modified
-   * @return Updated config, or null if fragment configuration fails.
-   */
-  private fun updateOutboundFragment(v2rayConfig: V2rayConfig): V2rayConfig? {
-    return outboundConfigStep.applyOutboundFragment(v2rayConfig)
   }
 
   /**

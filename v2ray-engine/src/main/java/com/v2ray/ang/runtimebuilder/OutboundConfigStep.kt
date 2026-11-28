@@ -3,6 +3,7 @@ package com.v2ray.ang.runtimebuilder
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.AntiDpiStrategy
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.V2rayConfig.Outbound
@@ -18,6 +19,7 @@ import com.v2ray.ang.util.JsonUtil
 internal class OutboundConfigStep(
   private val settings: SettingsReader,
   private val convertProfile2Outbound: (ConnectionProfile) -> Outbound?,
+  private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) {
   fun applyOutbounds(
     v2rayConfig: V2rayConfig,
@@ -41,7 +43,7 @@ internal class OutboundConfigStep(
     } else {
       v2rayConfig.outbounds.add(outbound)
     }
-    return applyOutboundFragment(v2rayConfig)
+    return applyOutboundFragment(v2rayConfig, connectionProfile)
   }
 
   fun applyMoreOutbounds(
@@ -174,7 +176,10 @@ internal class OutboundConfigStep(
     return true
   }
 
-  fun applyOutboundFragment(v2rayConfig: V2rayConfig): V2rayConfig {
+  fun applyOutboundFragment(
+    v2rayConfig: V2rayConfig,
+    connectionProfile: ConnectionProfile,
+  ): V2rayConfig {
     try {
       if (!isFragmentEnabled()) {
         return v2rayConfig
@@ -194,11 +199,7 @@ internal class OutboundConfigStep(
 
       val strategy =
         adaptedTo(
-          AntiDpiStrategy.fromPreferences(
-            packets = settings.getString(AppConfig.PREF_FRAGMENT_PACKETS),
-            length = settings.getString(AppConfig.PREF_FRAGMENT_LENGTH),
-            interval = settings.getString(AppConfig.PREF_FRAGMENT_INTERVAL),
-          ),
+          resolveStrategy(connectionProfile),
           v2rayConfig.outbounds[0].streamSettings?.security,
         )
 
@@ -246,6 +247,31 @@ internal class OutboundConfigStep(
   }
 
   /**
+   * Chooses the fragment strategy for one profile. Expert preferences win outright. Otherwise a
+   * catalogue id the profile carries, e.g. from a future measurement sweep, is taken from the
+   * catalogue. Otherwise evasive mode rotates the catalogue deterministically for the profile.
+   * The fallback is the catalogue's default row, which under the builtin catalogue is exactly the
+   * combination shipped before catalogues existed.
+   */
+  private fun resolveStrategy(connectionProfile: ConnectionProfile): AntiDpiStrategy {
+    val fromPreferences =
+      AntiDpiStrategy.fromPreferences(
+        packets = settings.getString(AppConfig.PREF_FRAGMENT_PACKETS),
+        length = settings.getString(AppConfig.PREF_FRAGMENT_LENGTH),
+        interval = settings.getString(AppConfig.PREF_FRAGMENT_INTERVAL),
+      )
+    if (fromPreferences != AntiDpiStrategy.DEFAULT) return fromPreferences
+    val catalogue = antiDpiCatalogue()
+    connectionProfile.antiDpiStrategyId
+      ?.let { catalogue.byId(it) }
+      ?.let { return it }
+    if (evasiveEnabled()) return catalogue.rotatedFor(connectionProfile.evasiveSeed())
+    return catalogue.byId(AntiDpiStrategy.DEFAULT.id) ?: AntiDpiStrategy.DEFAULT
+  }
+
+  private fun evasiveEnabled(): Boolean = settings.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
+
+  /**
    * The fragment outbound owns the proxy connection through `dialerProxy`, so it is enabled by
    * either the explicit expert setting or evasive anti-DPI mode. Keeping one predicate here means
    * `applyMoreOutbounds` (which must not chain outbounds once fragment proxies the dial) stays
@@ -253,7 +279,7 @@ internal class OutboundConfigStep(
    */
   private fun isFragmentEnabled(): Boolean =
     settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false) ||
-      settings.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
+      evasiveEnabled()
 
   /**
    * Constrains a [AntiDpiStrategy] to the security layer of the main outbound. Under `tls` only the
