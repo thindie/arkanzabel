@@ -23,16 +23,25 @@ enum class EvasiveFingerprint(val value: String) {
   companion object {
     /**
      * A fingerprint for one profile seed, stable across reloads and process restarts. Pass
-     * [ConnectionProfile.evasiveSeed]. [String.hashCode] is too weak for a remainder: structured
-     * seeds like `subscription-N|server-N` collide modulo small sizes, so the bits are mixed by a
-     * murmur3 finalizer first. The remainder itself is kept non-negative.
+     * [ConnectionProfile.evasiveSeed].
      */
-    fun forSeed(seed: String): EvasiveFingerprint {
-      val size = entries.size
-      val mixed = mixBits(seed)
-      return entries[((mixed % size) + size) % size]
-    }
+    fun forSeed(seed: String): EvasiveFingerprint = entries[rotateIndex(seed, entries.size)]
   }
+}
+
+/**
+ * Bucket index in a list of [size] for one profile seed, stable across reloads and process
+ * restarts. [String.hashCode] is too weak for a remainder: structured seeds like
+ * `subscription-N|server-N` collide modulo small sizes, so the bits are mixed by a murmur3
+ * finalizer first. The remainder itself is kept non-negative. Shared by every evasive rotation
+ * axis so a profile keeps one deterministic bucket across them.
+ */
+internal fun rotateIndex(
+  seed: String,
+  size: Int,
+): Int {
+  val mixed = mixBits(seed)
+  return ((mixed % size) + size) % size
 }
 
 /** Murmur3 32-bit finalizer. Overflow is intentional and wraps in [Int]. */
