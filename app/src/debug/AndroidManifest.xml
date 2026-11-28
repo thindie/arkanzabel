@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <application>
+    <!-- Debug-only adb trigger for the anti-DPI sweep; absent from release builds. -->
+    <receiver
+      android:name="com.thindie.rknzbl.debug.AntiDpiSweepDebugReceiver"
+      android:exported="true" />
+  </application>
+
+</manifest>

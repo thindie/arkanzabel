@@ -15,6 +15,7 @@ import com.thindie.rknzbl.application.work.ActiveProfileAutoSaveWorker
 import com.thindie.rknzbl.application.work.ProfileBalanceWorker
 import com.thindie.rknzbl.application.work.RknzblWorkerFactory
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.ipc.BroadcastersHolder
 import com.v2ray.ang.ipc.DaemonToMain
 import com.v2ray.ang.ipc.IpcDaemonBroadcastReceiver
@@ -65,6 +66,9 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
     SettingsManager.ensureDefaultSettings()
     SettingsManager.initRoutingRulesets(this)
     SettingsManager.initAssets(this, assets)
+    // The strategy sweep enumerates catalogue rows in this process, so the asset must be read here
+    // too and not only when the daemon builds a config.
+    AntiDpiStrategyCatalogue.initialize(this)
     SettingsManager.migrateHysteria2PinSHA256()
     collectDaemonProcessEvents(applicationScope.vpnStateTracker as V2RayVpnServiceGateway)
     mainBroadcastReceiver.startObserving()
