@@ -101,7 +101,7 @@ internal fun HomeScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
               .padding(end = 16.dp, bottom = 24.dp)
               .surface(
                 onClick = {
-                  if (!state.nextBestProfileSeeking) {
+                  if (!state.nextBestProfileSeeking && !state.autoBalancing) {
                     run {
                       scope.send(ScreenCommand.NextBestProfile)
                       scope.sendEvent(ServiceCommand.UiEvent.SnackText(text = nextBestSeekingSnackText))
@@ -159,6 +159,7 @@ internal fun ConnectButton(
   val isConnected = state.connectedProfile != null && state.screenVpnState == ScreenVpnState.Running
   val isWorking =
     state.profilesLoading ||
+      state.autoBalancing ||
       state.screenVpnState == ScreenVpnState.TurningOn ||
       state.screenVpnState == ScreenVpnState.TurningOff
   val hasError = state.screenVpnState == ScreenVpnState.Error

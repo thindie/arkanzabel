@@ -12,6 +12,7 @@ import com.thindie.engine.uikit.Action
 import com.thindie.rknzbl.R
 import com.thindie.rknzbl.appfeatures.home.HomeSection
 import com.thindie.rknzbl.application.work.GlobalJobManager
+import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.BALANCE_KEY
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.CONNECT_KEY
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.DISCONNECT_KEY
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.FETCH_KEY_HOME
@@ -82,6 +83,10 @@ internal fun HomeRoute(
 
     screenScope.sub(globalJobManager.isRunning(NEXT_BEST_KEY)).transition { state, seeking ->
       state.copy(nextBestProfileSeeking = seeking)
+    }
+
+    screenScope.sub(globalJobManager.isRunning(BALANCE_KEY)).transition { state, running ->
+      state.copy(autoBalancing = running)
     }
 
     val connectRunning = globalJobManager.isRunning(CONNECT_KEY)
