@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -14,6 +15,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -167,7 +170,7 @@ class GlobalJobManagerTest {
       val done = CompletableDeferred<Unit>()
 
       backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-        manager.isRunningCold("key").take(3).collect { emissions.add(it) }
+        manager.isRunning("key").take(3).collect { emissions.add(it) }
       }
 
       advanceUntilIdle()
@@ -180,5 +183,51 @@ class GlobalJobManagerTest {
       done.complete(Unit)
       advanceUntilIdle()
       assertEquals(listOf(false, true, false), emissions, "flow must emit false once the job completes")
+    }
+
+  @Test
+  fun launchGlobal_returnsJobForIdleKeyAndNullForBusyKey() =
+    runTest {
+      val manager = GlobalJobManager(this)
+      val done = CompletableDeferred<Unit>()
+
+      val job = manager.launchGlobal("key") { done.await() }
+      assertNotNull(job, "idle key launch must return the job so the caller can join it")
+      assertNull(manager.launchGlobal("key") { }, "busy key launch must return null")
+
+      done.complete(Unit)
+      advanceUntilIdle()
+    }
+
+  @Test
+  fun launchGlobal_returnedJobCanBeJoinedUntilBlockFinishes() =
+    runTest {
+      val manager = GlobalJobManager(this)
+      val done = CompletableDeferred<Unit>()
+
+      val job = manager.launchGlobal("key") { done.await() }
+      assertNotNull(job)
+      assertFalse(job.isCompleted, "job must still be running while the block awaits")
+      done.complete(Unit)
+      job.join()
+      assertTrue(job.isCompleted, "join must resume once the block finishes")
+    }
+
+  @Test
+  fun isRunning_replaysCurrentStatusToLateSubscriber() =
+    runTest {
+      val manager = GlobalJobManager(this)
+      val done = CompletableDeferred<Unit>()
+
+      manager.launchGlobal("key") { done.await() }
+      advanceUntilIdle()
+
+      // A subscriber attaching only now (e.g. a screen opened mid-job) must see the current
+      // status as its first emission, unlike a replay-0 SharedFlow that would miss it.
+      assertTrue(manager.isRunning("key").first(), "late subscriber must observe the running state")
+
+      done.complete(Unit)
+      advanceUntilIdle()
+      assertFalse(manager.isRunning("key").first(), "late subscriber must observe the idle state")
     }
 }
