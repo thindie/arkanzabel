@@ -103,6 +103,20 @@ object AppConfig {
   const val PREF_VPN_SESSION_LAST_AUTO_SAVE_START_MS = "pref_vpn_session_last_auto_save_start_ms"
 
   const val ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME = "active_profile_auto_save"
+
+  /** "1" / "0" in settings MMKV; periodic profile auto-balance worker switch (default off). */
+  const val PREF_AUTO_BALANCE_ENABLED = "pref_auto_balance_enabled"
+
+  const val AUTO_BALANCE_WORK_NAME = "profile_balance"
+
+  /** Auto-balance hysteresis: candidate must be at least this percent faster than the current profile. */
+  const val AUTO_BALANCE_ADVANTAGE_PERCENT = 30L
+
+  /** Auto-balance hysteresis: absolute latency gain in ms the candidate must also clear. */
+  const val AUTO_BALANCE_MIN_ADVANTAGE_MS = 50L
+
+  /** Auto-balance skips sweeps while the current VPN session is younger than this, in ms. */
+  const val AUTO_BALANCE_MIN_SESSION_MS = 300_000L
   const val PREF_SPEED_ENABLED = "pref_speed_enabled"
   const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"
   const val PREF_START_SCAN_IMMEDIATE = "pref_start_scan_immediate"

@@ -45,4 +45,10 @@ interface ConnectionProfileRepository {
   fun isLocalStorage(): Boolean
 
   suspend fun asapProfile()
+
+  /**
+   * Re-measures profiles and hot-switches the running VPN to a materially faster one, applying
+   * hysteresis so ping jitter never triggers a switch. Returns whether a switch was made.
+   */
+  suspend fun rebalance(): Boolean
 }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -99,23 +101,26 @@ class ConnectionProfileRepositoryImpl(
     pingInternal()
   }
 
-  private suspend fun pingInternal(cap: Int? = null): List<ConnectionProfile> {
-    val measured =
-      profilesInMemoryCache.entries.firstOrNull { entry ->
-        entry.key != MEASURED_PROFILES_CACHE_KEY &&
-          entry.key != SKIPPED_PROFILES_CACHE_KEY &&
-          entry.key == storage.getCustomSourceUrl()
-      }?.let { (_, cache) ->
-        val profiles = cache.value.value ?: return@let null
-        if (!ensureVpnRunning(profiles)) return@let null
-        measureProfilesConcurrently(
-          profiles = profiles,
-          cap = cap,
-          parallelCount = storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT),
-        )
-      }
-    return measured.orEmpty()
-  }
+  private val measurementMutex = Mutex()
+
+  private suspend fun pingInternal(cap: Int? = null): List<ConnectionProfile> =
+    measurementMutex.withLock {
+      val measured =
+        profilesInMemoryCache.entries.firstOrNull { entry ->
+          entry.key != MEASURED_PROFILES_CACHE_KEY &&
+            entry.key != SKIPPED_PROFILES_CACHE_KEY &&
+            entry.key == storage.getCustomSourceUrl()
+        }?.let { (_, cache) ->
+          val profiles = cache.value.value ?: return@let null
+          if (!ensureVpnRunning(profiles)) return@let null
+          measureProfilesConcurrently(
+            profiles = profiles,
+            cap = cap,
+            parallelCount = storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT),
+          )
+        }
+      measured.orEmpty()
+    }
 
   /**
    * Measures outbound delay for [profiles] concurrently, capping simultaneous ephemeral cores at
@@ -155,6 +160,30 @@ class ConnectionProfileRepositoryImpl(
       }
     }
     return results.toList()
+  }
+
+  override suspend fun rebalance(): Boolean {
+    val active = activeProfileCache.value.value ?: activeProfileInternal() ?: return false
+    val measured = pingInternal()
+    if (measured.isEmpty()) return false
+    val current =
+      measured.firstOrNull { it.subscriptionId == active.subscriptionId }
+        ?: cacheValueSyncInternal(MEASURED_PROFILES_CACHE_KEY)
+          ?.firstOrNull { it.subscriptionId == active.subscriptionId }
+    val currentDelay = current?.delay ?: -1L
+    val best =
+      measured
+        .filter { it.delay?.let { d -> d > 0 } == true && it.subscriptionId != active.subscriptionId }
+        .minByOrNull { it.delay ?: Long.MAX_VALUE }
+        ?: return false
+    val bestDelay = best.delay ?: return false
+    if (!shouldRebalance(currentDelay, bestDelay)) return false
+    Log.i(
+      { "Auto-balance: switching, current delay=$currentDelay, best delay=$bestDelay" },
+      LOG_TAG,
+    )
+    connect(best)
+    return true
   }
 
   override suspend fun asapProfile() {
@@ -400,6 +429,16 @@ private fun parseRemote(
 
 private const val STORED_PROFILES_SEPARATOR = "########"
 private const val FETCH_PROFILES_SEPARATOR = "\n"
+
+internal fun shouldRebalance(
+  currentDelay: Long,
+  bestDelay: Long,
+): Boolean {
+  if (currentDelay <= 0L) return true
+  if (bestDelay <= 0L) return false
+  if (currentDelay - bestDelay < AppConfig.AUTO_BALANCE_MIN_ADVANTAGE_MS) return false
+  return bestDelay * 100L <= currentDelay * (100L - AppConfig.AUTO_BALANCE_ADVANTAGE_PERCENT)
+}
 
 private const val SKIPPED_PROFILES_CACHE_KEY = "skipped_measured_cache"
 private const val MEASURED_PROFILES_CACHE_KEY = "measured_profiles_measured_cache"

@@ -4,6 +4,7 @@ import com.thindie.engine.core.WorkState
 import com.thindie.rknzbl.appfeatures.home.data.ConnectionProfileRepositoryImpl
 import com.thindie.rknzbl.appfeatures.home.data.ProfileHttpGateway
 import com.thindie.rknzbl.appfeatures.home.data.VpnServiceGateway
+import com.thindie.rknzbl.appfeatures.home.data.shouldRebalance
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.enums.Protocol
@@ -48,6 +49,7 @@ class ConnectionProfileRepositoryImplTest {
     every { KeyValueStorage.setLocalProfiles(any()) } just Runs
     every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
+    every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
     every { KeyValueStorage.decodeWebDavConfig() } returns null
     coEvery { httpGateway.writeWebDav(any()) } just Runs
     every { vpnGateway.serviceState } returns serviceState
@@ -69,9 +71,16 @@ class ConnectionProfileRepositoryImplTest {
     )
   }
 
-  // server is part of ConnectionProfile's custom equals (subscriptionId is not), so profiles
-  // must differ in it to survive the repository's dedup via toSet().
-  private fun profile(id: String) = ConnectionProfile(protocol = Protocol.Vless, subscriptionId = id, server = "srv-$id")
+  // server must differ per id so profiles survive the repository's dedup via toSet(); addedTime
+  // is pinned because ConnectionProfile's generated equals compares it, and the same logical
+  // profile is built both inside a json() stub and in assertions.
+  private fun profile(id: String) =
+    ConnectionProfile(
+      protocol = Protocol.Vless,
+      subscriptionId = id,
+      addedTime = 1_000L,
+      server = "srv-$id",
+    )
 
   // read()
 
@@ -99,12 +108,15 @@ class ConnectionProfileRepositoryImplTest {
     }
 
   @Test
-  fun `read remote without webdav config returns empty list and skips network`() =
+  fun `read remote falls back to the built-in webdav default when no manual config is set`() =
     runTest {
+      // Since the built-in defaults landed, a webdav-mode read always reaches the endpoint instead
+      // of short-circuiting when the user stored no config.
       val repository = createRepository(localSave = false)
+      coEvery { httpGateway.readWebDav() } returns ""
 
       assertTrue(repository.read().isEmpty())
-      coVerify(exactly = 0) { httpGateway.readWebDav() }
+      coVerify(exactly = 1) { httpGateway.readWebDav() }
       coVerify(exactly = 0) { httpGateway.fetchSource(any()) }
     }
 
@@ -335,30 +347,26 @@ class ConnectionProfileRepositoryImplTest {
   // connect / disconnect via the gateway
 
   @Test
-  fun `connect stores unknown profile and starts service with new guid`() =
+  fun `connect starts the service with the profile and marks it connected`() =
     runTest {
       val repository = createRepository(localSave = true)
       val p = profile("c1")
-      val guidSlot = slot<String>()
-      every { KeyValueStorage.encodeServerConfig(capture(guidSlot), p) } answers { firstArg<String>() }
 
       repository.connect(p)
 
-      verify(exactly = 1) { vpnGateway.startVService(guidSlot.captured) }
+      verify(exactly = 1) { vpnGateway.startVService(p) }
       assertEquals(p, repository.connected.first())
     }
 
   @Test
-  fun `connect reuses existing guid matched by subscriptionId`() =
+  fun `connect does not persist server config`() =
     runTest {
       val repository = createRepository(localSave = true)
       val p = profile("c2")
-      every { KeyValueStorage.decodeServerList() } returns listOf("guid-exists")
-      every { KeyValueStorage.decodeServerConfig("guid-exists") } returns p
 
       repository.connect(p)
 
-      verify(exactly = 1) { vpnGateway.startVService("guid-exists") }
+      verify(exactly = 1) { vpnGateway.startVService(p) }
       verify(exactly = 0) { KeyValueStorage.encodeServerConfig(any(), any()) }
     }
 
@@ -393,9 +401,102 @@ class ConnectionProfileRepositoryImplTest {
       assertEquals(p, repository.connected.first())
     }
 
+  // rebalance()
+
+  @Test
+  fun `rebalance without active profile does nothing`() =
+    runTest {
+      val repository = createRepository(localSave = true, sourceUrl = SOURCE_URL)
+
+      assertFalse(repository.rebalance())
+      coVerify(exactly = 0) { httpGateway.ping(any()) }
+    }
+
+  @Test
+  fun `rebalance switches to a materially faster profile`() =
+    runTest {
+      val repository = prepareMeasuredSweep(400L, 100L)
+
+      assertTrue(repository.rebalance())
+      verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
+    }
+
+  @Test
+  fun `rebalance keeps current profile within hysteresis margins`() =
+    runTest {
+      // Only 20 ms faster: inside ping jitter, a TUN rebuild is not worth it.
+      val repository = prepareMeasuredSweep(200L, 180L)
+
+      assertFalse(repository.rebalance())
+      // Exactly one startVService call: the initial connect, no switch.
+      verify(exactly = 1) { vpnGateway.startVService(any()) }
+    }
+
+  @Test
+  fun `rebalance switches away from an unreachable active profile`() =
+    runTest {
+      val repository = prepareMeasuredSweep(-1L, 300L)
+
+      assertTrue(repository.rebalance())
+      verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
+    }
+
+  /**
+   * Populates the source cache, reports the VPN as running, connects [active]=profile("a") and
+   * makes the sweep measure the given delays, so [ConnectionProfileRepositoryImpl.rebalance] has a
+   * complete baseline to decide on.
+   */
+  private suspend fun prepareMeasuredSweep(
+    delayA: Long,
+    delayB: Long,
+  ): ConnectionProfileRepositoryImpl {
+    val repository = createRepository(localSave = true, sourceUrl = SOURCE_URL)
+    val active = profile("a")
+    val other = profile("b")
+    coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(active, other)
+    every { vpnGateway.isRunning() } returns true
+    coEvery { httpGateway.ping(any()) } answers {
+      val measured = firstArg<ConnectionProfile>()
+      measured.copy(delay = if (measured.subscriptionId == "b") delayB else delayA)
+    }
+    repository.fetch(true)
+    repository.connect(active)
+    return repository
+  }
+
+  // shouldRebalance: pure hysteresis rule
+
+  @Test
+  fun `shouldRebalance switches when the current profile is unreachable`() {
+    assertTrue(shouldRebalance(currentDelay = -1L, bestDelay = 50L))
+    assertTrue(shouldRebalance(currentDelay = 0L, bestDelay = 50L))
+  }
+
+  @Test
+  fun `shouldRebalance ignores unreachable candidates`() {
+    assertFalse(shouldRebalance(currentDelay = 400L, bestDelay = -1L))
+  }
+
+  @Test
+  fun `shouldRebalance requires the absolute ms margin`() {
+    assertFalse(shouldRebalance(currentDelay = 200L, bestDelay = 180L))
+    assertFalse(shouldRebalance(currentDelay = 100L, bestDelay = 51L))
+    assertTrue(shouldRebalance(currentDelay = 100L, bestDelay = 50L))
+  }
+
+  @Test
+  fun `shouldRebalance requires the relative percent margin`() {
+    // 100 ms faster but only 10%: too small to justify a hot-switch.
+    assertFalse(shouldRebalance(currentDelay = 1000L, bestDelay = 900L))
+    assertTrue(shouldRebalance(currentDelay = 1000L, bestDelay = 700L))
+  }
+
   private fun json(vararg profiles: ConnectionProfile): String = profiles.joinToString(separator = SEP) { JsonUtil.toJson(it) }
+
+  private fun jsonLines(vararg profiles: ConnectionProfile): String = profiles.joinToString(separator = "\n") { JsonUtil.toJson(it) }
 
   private companion object {
     const val SEP = "########"
+    const val SOURCE_URL = "http://source.example/sub"
   }
 }
