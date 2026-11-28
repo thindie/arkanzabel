@@ -8,6 +8,8 @@ import com.thindie.rknzbl.appfeatures.home.data.shouldRebalance
 import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategy
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.enums.Protocol
@@ -65,6 +67,7 @@ class ConnectionProfileRepositoryImplTest {
   private fun createRepository(
     localSave: Boolean,
     sourceUrl: String? = null,
+    antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
   ): ConnectionProfileRepositoryImpl {
     every { KeyValueStorage.isLocalSaveEnabled() } returns localSave
     every { KeyValueStorage.getCustomSourceUrl() } returns sourceUrl
@@ -72,6 +75,7 @@ class ConnectionProfileRepositoryImplTest {
       storage = KeyValueStorage,
       httpGateway = httpGateway,
       vpnGateway = vpnGateway,
+      antiDpiCatalogue = antiDpiCatalogue,
     )
   }
 
@@ -523,6 +527,71 @@ class ConnectionProfileRepositoryImplTest {
     return repository
   }
 
+  // sweepAntiDpiStrategy
+
+  @Test
+  fun `sweep stamps the fastest catalogue strategy onto the stored profile`() =
+    runTest {
+      val target = profile("sw")
+      val repository =
+        createRepository(
+          localSave = true,
+          antiDpiCatalogue = { catalogueOf(listOf("slow", "fast", "broken")) },
+        )
+      every { vpnGateway.isRunning() } returns true
+      every { KeyValueStorage.getLocalProfiles() } returns json(target)
+      val saved = slot<String>()
+      every { KeyValueStorage.setLocalProfiles(capture(saved)) } just Runs
+      // Only the delay is read back by the sweep; the match on antiDpiStrategyId identifies the probe.
+      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "slow" }) } returns target.copy(delay = 300L)
+      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) } returns target.copy(delay = 100L)
+      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "broken" }) } returns target.copy(delay = -1L)
+
+      val outcome = repository.sweepAntiDpiStrategy(target)
+
+      assertEquals("fast", outcome?.winnerId)
+      coVerify(exactly = 2) { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) }
+      assertTrue(saved.captured.contains("\"antiDpiStrategyId\":\"fast\""))
+    }
+
+  @Test
+  fun `sweep with no reachable strategy leaves the stored profile untouched`() =
+    runTest {
+      val target = profile("sw")
+      val repository =
+        createRepository(
+          localSave = true,
+          antiDpiCatalogue = { catalogueOf(listOf("a", "b")) },
+        )
+      every { vpnGateway.isRunning() } returns true
+      coEvery { httpGateway.ping(any()) } returns target.copy(delay = -1L)
+
+      val outcome = repository.sweepAntiDpiStrategy(target)
+
+      assertNull(outcome?.winnerId)
+      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
+    }
+
+  @Test
+  fun `sweep stops early after ten unreachable strategies`() =
+    runTest {
+      val target = profile("sw")
+      val repository =
+        createRepository(
+          localSave = true,
+          antiDpiCatalogue = { catalogueOf(List(12) { "s$it" }) },
+        )
+      every { vpnGateway.isRunning() } returns true
+      every { KeyValueStorage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, any()) } returns 1
+      coEvery { httpGateway.ping(any()) } returns target.copy(delay = -1L)
+
+      val outcome = repository.sweepAntiDpiStrategy(target)
+
+      assertNull(outcome?.winnerId)
+      // 10 failed strategies x 2 samples: the 11th probe is skipped.
+      coVerify(exactly = 20) { httpGateway.ping(any()) }
+    }
+
   // shouldRebalance: pure hysteresis rule
 
   @Test
@@ -549,6 +618,12 @@ class ConnectionProfileRepositoryImplTest {
     assertFalse(shouldRebalance(currentDelay = 1000L, bestDelay = 900L))
     assertTrue(shouldRebalance(currentDelay = 1000L, bestDelay = 700L))
   }
+
+  private fun catalogueOf(ids: List<String>) =
+    AntiDpiStrategyCatalogue(
+      catalogueInfo = AntiDpiStrategyCatalogue.CatalogueInfo(schema = AntiDpiStrategyCatalogue.SCHEMA, version = "test"),
+      strategies = ids.map { AntiDpiStrategy.DEFAULT.copy(id = it) },
+    )
 
   private fun json(vararg profiles: ConnectionProfile): String = profiles.joinToString(separator = SEP) { JsonUtil.toJson(it) }
 

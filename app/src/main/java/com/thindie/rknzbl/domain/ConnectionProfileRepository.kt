@@ -2,6 +2,7 @@ package com.thindie.rknzbl.domain
 
 import com.thindie.engine.core.WorkState
 import com.v2ray.ang.dto.ConnectionProfile
+import com.v2ray.ang.dto.SweepOutcome
 import kotlinx.coroutines.flow.Flow
 
 interface ConnectionProfileRepository {
@@ -42,13 +43,17 @@ interface ConnectionProfileRepository {
 
   suspend fun ping()
 
+  /**
+   * Probes every shipped anti-DPI strategy against one profile through the ephemeral-core measure
+   * path and stamps the winner into the profile's own JSON: the stored copy and the in-memory
+   * source-list copy, so the next connect of that profile resolves to the measured strategy.
+   * Null when the VPN required for measuring cannot be started.
+   */
+  suspend fun sweepAntiDpiStrategy(profile: ConnectionProfile): SweepOutcome?
+
   fun isLocalStorage(): Boolean
 
   suspend fun asapProfile()
 
-  /**
-   * Re-measures profiles and hot-switches the running VPN to a materially faster one, applying
-   * hysteresis so ping jitter never triggers a switch. Returns whether a switch was made.
-   */
   suspend fun rebalance(): Boolean
 }

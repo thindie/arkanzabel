@@ -7,7 +7,12 @@ import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategy
+import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
+import com.v2ray.ang.dto.StrategyProbe
+import com.v2ray.ang.dto.SweepOutcome
+import com.v2ray.ang.dto.scoreSweep
 import com.v2ray.ang.runtime.KeyValueStorage
 import com.v2ray.ang.runtime.ProfileUriParser
 import com.v2ray.ang.util.JsonUtil
@@ -34,6 +39,7 @@ class ConnectionProfileRepositoryImpl(
   private val storage: KeyValueStorage,
   private val httpGateway: ProfileHttpGateway,
   private val vpnGateway: VpnServiceGateway,
+  private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) : ConnectionProfileRepository {
   private val isLocalSave get() = storage.isLocalSaveEnabled()
   private val localStorageKey get() = if (isLocalSave) "prefs_stored" else "webdav_stored"
@@ -166,6 +172,109 @@ class ConnectionProfileRepositoryImpl(
       }
     }
     return results.toList()
+  }
+
+  /**
+   * Measures every shipped anti-DPI strategy against one [profile] and stamps the winner onto the
+   * profile's own JSON, the channel the config builder already reads. Each strategy gets
+   * [SAMPLES_PER_STRATEGY] delay samples through the same ephemeral-core measure path as [ping],
+   * capped at the parallel-ping setting because the probes share `libgojni.so` with the running
+   * VPN core. Stops pulling new strategies once [MAX_CONSECUTIVE_SWEEP_FAILURES] consecutive ones
+   * failed to connect, which almost always means the server itself is unreachable rather than the
+   * fragment combinations being blocked.
+   */
+  override suspend fun sweepAntiDpiStrategy(profile: ConnectionProfile): SweepOutcome? =
+    measurementMutex.withLock {
+      if (!ensureVpnRunning(listOf(profile))) return@withLock null
+      val probes =
+        measureStrategiesConcurrently(
+          profile = profile,
+          strategies = antiDpiCatalogue().strategies,
+          parallelCount = storage.decodeSettingsInt(AppConfig.PREF_PARALLEL_PING_COUNT, AppConfig.DEFAULT_PARALLEL_PING_COUNT),
+        )
+      val outcome = scoreSweep(probes)
+      Log.i({ "anti-DPI sweep [${profile.subscriptionId}]: ${outcome.describeProbes()}" }, LOG_TAG)
+      outcome.winnerId?.let { winner ->
+        stampSweptStrategy(profile, winner)
+        // Delays taken through other strategies no longer describe this profile's connection.
+        invalidateMeasuredCaches()
+      }
+      outcome
+    }
+
+  private suspend fun measureStrategiesConcurrently(
+    profile: ConnectionProfile,
+    strategies: List<AntiDpiStrategy>,
+    parallelCount: Int,
+  ): List<StrategyProbe> {
+    val probes = arrayOfNulls<StrategyProbe>(strategies.size)
+    val nextIndex = AtomicInteger(0)
+    val consecutiveFailures = AtomicInteger(0)
+    coroutineScope {
+      repeat(minOf(parallelCount.coerceAtLeast(1), strategies.size)) {
+        launch {
+          while (true) {
+            if (consecutiveFailures.get() >= MAX_CONSECUTIVE_SWEEP_FAILURES) return@launch
+            val index = nextIndex.getAndIncrement()
+            if (index >= strategies.size) return@launch
+            val samples =
+              List(SAMPLES_PER_STRATEGY) {
+                httpGateway.ping(profile.copy(antiDpiStrategyId = strategies[index].id, delay = null)).delay ?: -1L
+              }
+            val probe = StrategyProbe(strategyId = strategies[index].id, samples = samples)
+            probes[index] = probe
+            if (probe.passed || probe.unstable) consecutiveFailures.set(0) else consecutiveFailures.incrementAndGet()
+          }
+        }
+      }
+    }
+    return probes.filterNotNull()
+  }
+
+  /**
+   * Writes the swept strategy into every JSON copy of [profile] that survives the sweep: the stored
+   * profiles body and the in-memory copy of the source list. Both ride the same
+   * [ConnectionProfile.antiDpiStrategyId] field the daemon resolves at config-build time, so no
+   * extra storage key is needed for the decision to reach the next connection.
+   */
+  private suspend fun stampSweptStrategy(
+    profile: ConnectionProfile,
+    strategyId: String,
+  ) {
+    updateStoredProfile(profile, profile.copy(antiDpiStrategyId = strategyId, delay = null))
+    val sourceUrl = storage.getCustomSourceUrl() ?: return
+    val sourceProfiles = cacheValueSyncInternal(sourceUrl) ?: return
+    setCacheInternal(
+      sourceUrl,
+      sourceProfiles.map {
+        if (it.subscriptionId == profile.subscriptionId) it.copy(antiDpiStrategyId = strategyId) else it
+      },
+    )
+  }
+
+  /**
+   * Replaces the stored copy of [profile], matched by [ConnectionProfile.subscriptionId] the same
+   * way save and delete already match profiles, with [updated], then refreshes the derived caches.
+   * A no-op when the profile is not stored, e.g. a source profile the user never saved.
+   */
+  private suspend fun updateStoredProfile(
+    profile: ConnectionProfile,
+    updated: ConnectionProfile,
+  ) {
+    val currentBody =
+      if (isLocalSave) storage.getLocalProfiles().orEmpty() else httpGateway.readWebDav()
+    val profiles = parseAndDeduplicate(currentBody, STORED_PROFILES_SEPARATOR)
+    if (profiles.none { it.subscriptionId == profile.subscriptionId }) return
+    val updatedBody =
+      profiles.joinToString(separator = STORED_PROFILES_SEPARATOR) {
+        if (it.subscriptionId == profile.subscriptionId) JsonUtil.toJson(updated) else JsonUtil.toJson(it)
+      }
+    if (isLocalSave) {
+      storage.setLocalProfiles(updatedBody)
+    } else {
+      httpGateway.writeWebDav(updatedBody)
+    }
+    refreshStoredCacheInternal(updatedBody)
   }
 
   override suspend fun rebalance(): Boolean {
@@ -516,6 +625,13 @@ internal fun shouldRebalance(
 
 private const val SKIPPED_PROFILES_CACHE_KEY = "skipped_measured_cache"
 private const val MEASURED_PROFILES_CACHE_KEY = "measured_profiles_measured_cache"
+
+// An anti-DPI strategy is trusted only when both delay samples connected: a single reachable sample
+// can be a transient route rather than a working fragment combination.
+private const val SAMPLES_PER_STRATEGY = 2
+
+// Consecutive totally unreachable strategies mean the server is dead, so further probes are waste.
+private const val MAX_CONSECUTIVE_SWEEP_FAILURES = 10
 
 // Bounds simultaneous ephemeral measurement cores sharing libgojni.so with the running VPN core.
 // Read live from settings (AppConfig.DEFAULT_PARALLEL_PING_COUNT) so it stays configurable.
