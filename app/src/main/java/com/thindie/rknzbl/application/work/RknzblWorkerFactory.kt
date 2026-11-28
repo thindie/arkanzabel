@@ -14,13 +14,25 @@ class RknzblWorkerFactory(
     workerClassName: String,
     workerParameters: WorkerParameters,
   ): ListenableWorker? {
-    if (workerClassName != ActiveProfileAutoSaveWorker::class.java.name) {
-      return null
+    when (workerClassName) {
+      ActiveProfileAutoSaveWorker::class.java.name -> {
+        return ActiveProfileAutoSaveWorker(
+          appContext = appContext,
+          params = workerParameters,
+          repository = applicationScope.connectionProfileRepository,
+        )
+      }
+
+      ProfileBalanceWorker::class.java.name -> {
+        return ProfileBalanceWorker(
+          appContext = appContext,
+          params = workerParameters,
+          repository = applicationScope.connectionProfileRepository,
+          globalJobManager = applicationScope.globalJobManager,
+        )
+      }
+
+      else -> return null
     }
-    return ActiveProfileAutoSaveWorker(
-      appContext = appContext,
-      params = workerParameters,
-      repository = applicationScope.connectionProfileRepository,
-    )
   }
 }

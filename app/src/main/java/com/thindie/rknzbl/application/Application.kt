@@ -12,6 +12,7 @@ import com.thindie.rknzbl.BuildConfig
 import com.thindie.rknzbl.appfeatures.home.data.V2RayVpnServiceGateway
 import com.thindie.rknzbl.application.di.ApplicationScope
 import com.thindie.rknzbl.application.work.ActiveProfileAutoSaveWorker
+import com.thindie.rknzbl.application.work.ProfileBalanceWorker
 import com.thindie.rknzbl.application.work.RknzblWorkerFactory
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.ipc.BroadcastersHolder
@@ -68,6 +69,7 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
     collectDaemonProcessEvents(applicationScope.vpnStateTracker as V2RayVpnServiceGateway)
     mainBroadcastReceiver.startObserving()
     enqueueActiveProfileAutoSaveWork()
+    enqueueProfileBalanceWork()
     V2RayServiceManager.setBroadcastersHolder(this)
     daemonBroadcastReceiver.startObserving()
   }
@@ -81,6 +83,20 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
         .build()
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       AppConfig.ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME,
+      ExistingPeriodicWorkPolicy.KEEP,
+      request,
+    )
+  }
+
+  private fun enqueueProfileBalanceWork() {
+    val request =
+      PeriodicWorkRequestBuilder<ProfileBalanceWorker>(
+        repeatInterval = 15,
+        repeatIntervalTimeUnit = TimeUnit.MINUTES,
+      )
+        .build()
+    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+      AppConfig.AUTO_BALANCE_WORK_NAME,
       ExistingPeriodicWorkPolicy.KEEP,
       request,
     )
