@@ -2,6 +2,7 @@ package com.v2ray.ang.runtimebuilder
 
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.AntiDpiStrategy
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.V2rayConfig.Outbound
@@ -191,27 +192,30 @@ internal class OutboundConfigStep(
           mux = null,
         )
 
-      var packets = settings.getString(AppConfig.PREF_FRAGMENT_PACKETS) ?: "tlshello"
-      if (v2rayConfig.outbounds[0].streamSettings?.security == AppConfig.REALITY && packets == "tlshello") {
-        packets = "1-3"
-      } else if (v2rayConfig.outbounds[0].streamSettings?.security == AppConfig.TLS && packets != "tlshello") {
-        packets = "tlshello"
-      }
+      val strategy =
+        adaptedTo(
+          AntiDpiStrategy.fromPreferences(
+            packets = settings.getString(AppConfig.PREF_FRAGMENT_PACKETS),
+            length = settings.getString(AppConfig.PREF_FRAGMENT_LENGTH),
+            interval = settings.getString(AppConfig.PREF_FRAGMENT_INTERVAL),
+          ),
+          v2rayConfig.outbounds[0].streamSettings?.security,
+        )
 
       fragmentOutbound.settings =
         OutSettings(
           fragment =
             OutSettings.Fragment(
-              packets = packets,
-              length = settings.getString(AppConfig.PREF_FRAGMENT_LENGTH) ?: "50-100",
-              interval = settings.getString(AppConfig.PREF_FRAGMENT_INTERVAL) ?: "10-20",
+              packets = strategy.packets,
+              length = strategy.length,
+              interval = strategy.interval,
             ),
           noises =
             listOf(
               OutSettings.Noise(
-                type = "rand",
-                packet = "10-20",
-                delay = "10-16",
+                type = strategy.noiseType,
+                packet = strategy.noisePacket,
+                delay = strategy.noiseDelay,
               ),
             ),
         )
@@ -250,4 +254,25 @@ internal class OutboundConfigStep(
   private fun isFragmentEnabled(): Boolean =
     settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false) ||
       settings.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, false)
+
+  /**
+   * Constrains a [AntiDpiStrategy] to the security layer of the main outbound. Under `tls` only the
+   * ClientHello is a useful thing to split, so a count range is reverted to `tlshello`; under
+   * `reality` the ClientHello is already bound into the handshake, so `tlshello` is replaced by a
+   * record count range.
+   */
+  private fun adaptedTo(
+    strategy: AntiDpiStrategy,
+    security: String?,
+  ): AntiDpiStrategy {
+    val reality = security == AppConfig.REALITY && strategy.packets == AntiDpiStrategy.PACKETS_TLS_HELLO
+    val tls = security == AppConfig.TLS && strategy.packets != AntiDpiStrategy.PACKETS_TLS_HELLO
+    return when {
+      reality -> strategy.copy(packets = REALITY_FRAGMENT_PACKETS)
+      tls -> strategy.copy(packets = AntiDpiStrategy.PACKETS_TLS_HELLO)
+      else -> strategy
+    }
+  }
 }
+
+private const val REALITY_FRAGMENT_PACKETS = "1-3"

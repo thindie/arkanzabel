@@ -21,6 +21,7 @@ class OutboundConfigStepTest {
     preferIpv6: Boolean = false,
     fragmentEnabled: Boolean = false,
     fragmentPackets: String? = null,
+    fragmentLength: String? = null,
     evasiveEnabled: Boolean = false,
   ) = mockk<SettingsReader>(relaxed = true).also {
     every { it.getBool(AppConfig.PREF_MUX_ENABLED, any()) } returns muxEnabled
@@ -31,7 +32,7 @@ class OutboundConfigStepTest {
     every { it.getBool(AppConfig.PREF_FRAGMENT_ENABLED, any()) } returns fragmentEnabled
     every { it.getBool(AppConfig.PREF_ANTI_DPI_EVASIVE, any()) } returns evasiveEnabled
     every { it.getString(AppConfig.PREF_FRAGMENT_PACKETS) } returns fragmentPackets
-    every { it.getString(AppConfig.PREF_FRAGMENT_LENGTH) } returns null
+    every { it.getString(AppConfig.PREF_FRAGMENT_LENGTH) } returns fragmentLength
     every { it.getString(AppConfig.PREF_FRAGMENT_INTERVAL) } returns null
   }
 
@@ -132,6 +133,27 @@ class OutboundConfigStepTest {
 
     val fragment = result.outbounds.first { it.tag == AppConfig.TAG_FRAGMENT }
     assertEquals("tlshello", fragment.settings?.fragment?.packets)
+  }
+
+  @Test
+  fun `applyOutboundFragment - expert length overrides the strategy default without touching noise`() {
+    val config = configWithOutbound(security = AppConfig.TLS)
+    val result = step(createSettings(fragmentEnabled = true, fragmentLength = "200-400")).applyOutboundFragment(config)
+
+    val fragment = result.outbounds.first { it.tag == AppConfig.TAG_FRAGMENT }
+    assertEquals("200-400", fragment.settings?.fragment?.length)
+    assertEquals("10-20", fragment.settings?.fragment?.interval)
+    assertEquals(listOf("rand"), fragment.settings?.noises?.map { it.type })
+  }
+
+  @Test
+  fun `applyOutboundFragment - expert packets for reality are kept as a record range`() {
+    val config = configWithOutbound(security = AppConfig.REALITY)
+    val result =
+      step(createSettings(fragmentEnabled = true, fragmentPackets = "2-4")).applyOutboundFragment(config)
+
+    val fragment = result.outbounds.first { it.tag == AppConfig.TAG_FRAGMENT }
+    assertEquals("2-4", fragment.settings?.fragment?.packets)
   }
 
   private fun configWithOutbound(security: String?) =
