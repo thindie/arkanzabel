@@ -21,9 +21,7 @@ class ProfileBalanceWorker(
   private val globalJobManager: GlobalJobManager,
 ) : CoroutineWorker(appContext, params) {
   override suspend fun doWork(): Result {
-    val enabledRaw =
-      KeyValueStorage.decodeSettingsString(AppConfig.PREF_AUTO_BALANCE_ENABLED, "0")
-    if (enabledRaw != "1") {
+    if (!KeyValueStorage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_ENABLED, false)) {
       return Result.success()
     }
 
@@ -31,8 +29,6 @@ class ProfileBalanceWorker(
       return Result.success()
     }
 
-    // A session younger than the minimum has no stable baseline yet: the user may have just
-    // picked this profile manually, and early pings are the noisiest.
     val sessionStartMs = KeyValueStorage.getVpnSessionStartEpochMs()
     if (sessionStartMs <= 0L) {
       return Result.success()
@@ -42,7 +38,6 @@ class ProfileBalanceWorker(
       return Result.success()
     }
 
-    // Never race interactive VPN operations or UI measurement sweeps; the next tick retries.
     val interactiveKeys =
       listOf(
         GlobalJobManager.CONNECT_KEY,
