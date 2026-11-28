@@ -8,11 +8,16 @@ import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.V2rayConfig.Outbound
 import com.v2ray.ang.dto.V2rayConfig.Outbound.StreamSettings
 import com.v2ray.ang.enums.Protocol
+import com.v2ray.ang.runtime.KeyValueStorage
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OutboundConfigStepTest {
@@ -239,6 +244,37 @@ class OutboundConfigStepTest {
 
     val fragment = result.outbounds.first { it.tag == AppConfig.TAG_FRAGMENT }
     assertEquals("200-400", fragment.settings?.fragment?.length)
+  }
+
+  @Test
+  fun `applyOutboundFragment - stamped profile strategy enables the fragment without any global toggle`() {
+    val tight = AntiDpiStrategy("tight", "tlshello", "20-50", "5-10", "rand", "10-20", "10-16")
+    val config = configWithOutbound(security = AppConfig.TLS)
+    val result =
+      step(
+        createSettings(fragmentEnabled = false, evasiveEnabled = false),
+        catalogueWith(tight),
+      ).applyOutboundFragment(config, profile(antiDpiStrategyId = "tight"))
+
+    val fragment = result.outbounds.first { it.tag == AppConfig.TAG_FRAGMENT }
+    assertEquals("20-50", fragment.settings?.fragment?.length)
+    assertEquals(AppConfig.TAG_FRAGMENT, config.outbounds[0].streamSettings?.sockopt?.dialerProxy)
+  }
+
+  @Test
+  fun `applyMoreOutbounds - does not chain subscription proxies once the fragment owns the dial`() {
+    unmockkObject(KeyValueStorage)
+    mockkObject(KeyValueStorage)
+    every { KeyValueStorage.decodeSubscription(any()) } returns null
+
+    val config = configWithOutbound(security = AppConfig.TLS)
+    config.outbounds.add(Outbound(protocol = AppConfig.PROTOCOL_FREEDOM, tag = AppConfig.TAG_FRAGMENT))
+    val result = step(createSettings()).applyMoreOutbounds(config, profile().subscriptionId)
+
+    assertEquals(2, result.outbounds.size)
+    assertNull(config.outbounds[0].streamSettings?.sockopt?.dialerProxy)
+    verify(exactly = 0) { KeyValueStorage.decodeSubscription(any()) }
+    unmockkObject(KeyValueStorage)
   }
 
   private fun configWithOutbound(security: String?) =

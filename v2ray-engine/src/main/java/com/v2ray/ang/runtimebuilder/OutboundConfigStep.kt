@@ -50,7 +50,7 @@ internal class OutboundConfigStep(
     v2rayConfig: V2rayConfig,
     subscriptionId: String,
   ): V2rayConfig {
-    if (isFragmentEnabled()) {
+    if (isFragmentEnabled() || fragmentOwnsTheDial(v2rayConfig)) {
       return v2rayConfig
     }
     if (subscriptionId.isEmpty()) return v2rayConfig
@@ -181,7 +181,7 @@ internal class OutboundConfigStep(
     connectionProfile: ConnectionProfile,
   ): V2rayConfig {
     try {
-      if (!isFragmentEnabled()) {
+      if (!fragmentAppliesTo(connectionProfile)) {
         return v2rayConfig
       }
       if (v2rayConfig.outbounds[0].streamSettings?.security != AppConfig.TLS &&
@@ -280,6 +280,22 @@ internal class OutboundConfigStep(
   private fun isFragmentEnabled(): Boolean =
     settings.getBool(AppConfig.PREF_FRAGMENT_ENABLED, false) ||
       evasiveEnabled()
+
+  /**
+   * A strategy id stamped on the profile by an anti-DPI sweep enables the fragment outbound on its
+   * own. The sweep measures strategies through this same config path, so the strategy it stamps
+   * must also apply to ordinary connects, without the expert toggle or evasive mode.
+   */
+  private fun fragmentAppliesTo(connectionProfile: ConnectionProfile): Boolean =
+    isFragmentEnabled() || connectionProfile.antiDpiStrategyId != null
+
+  /**
+   * True once `applyOutbounds` has installed the fragment outbound that proxies the dial through
+   * `dialerProxy`, regardless of which gate enabled it.
+   */
+  private fun fragmentOwnsTheDial(v2rayConfig: V2rayConfig): Boolean =
+    v2rayConfig.outbounds
+      .any { it.tag == AppConfig.TAG_FRAGMENT }
 
   /**
    * Constrains a [AntiDpiStrategy] to the security layer of the main outbound. Under `tls` only the
