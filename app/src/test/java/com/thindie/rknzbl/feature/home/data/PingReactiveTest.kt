@@ -21,7 +21,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PingReactiveTest {
   private val httpGateway = mockk<ProfileHttpGateway>()
@@ -35,21 +35,23 @@ class PingReactiveTest {
     every { KeyValueStorage.setLocalProfiles(any()) } just Runs
     every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
+    every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
     every { KeyValueStorage.decodeWebDavConfig() } returns null
     coEvery { httpGateway.writeWebDav(any()) } just Runs
     coEvery { httpGateway.readWebDav() } returns ""
     coEvery { httpGateway.fetchSource(any()) } returns ""
-    coEvery { httpGateway.ping(any()) } answers { firstArg().copy(delay = 42L) }
+    coEvery { httpGateway.ping(any()) } answers { firstArg<ConnectionProfile>().copy(delay = 42L) }
     every { vpnGateway.serviceState } returns MutableStateFlow<WorkState>(WorkState.Running)
   }
 
   @AfterTest
   fun tearDown() = io.mockk.unmockkAll()
 
-  private fun profile(id: String) = ConnectionProfile(protocol = Protocol.Vless, subscriptionId = id, server = "srv-$id")
+  private fun profile(id: String) =
+    ConnectionProfile(protocol = Protocol.Vless, subscriptionId = id, addedTime = 1_000L, server = "srv-$id")
 
   @Test
-  fun `received re-emits with delay after ping`() =
+  fun `measured re-emits with delay after ping`() =
     runTest {
       val url = "https://example.com/sub"
       val repository =
@@ -62,13 +64,15 @@ class PingReactiveTest {
       every { KeyValueStorage.getCustomSourceUrl() } returns url
       coEvery { httpGateway.fetchSource(url) } returns json(profile("a"))
 
-      val before = repository.received.first()
-      assertNull(before?.firstOrNull()?.delay, "expected no delay before ping")
+      // ping() only measures profiles already fetched into the in-memory source cache.
+      repository.fetch(false)
+      val before = repository.measured.first()
+      assertTrue(before.isNullOrEmpty(), "expected no measured profiles before ping")
 
       repository.ping()
 
-      val after = repository.received.first()
-      assertEquals(42L, after?.firstOrNull()?.delay, "received must re-emit with measured delay after ping")
+      val after = repository.measured.first()
+      assertEquals(42L, after?.firstOrNull()?.delay, "measured must carry the measured delay after ping")
     }
 
   private fun json(vararg profiles: ConnectionProfile): String = profiles.joinToString(separator = "########") { JsonUtil.toJson(it) }
