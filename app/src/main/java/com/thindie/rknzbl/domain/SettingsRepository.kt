@@ -13,6 +13,10 @@ interface SettingsRepository {
 
   suspend fun toggleAutoBalance(enabled: Boolean)
 
+  val autoBalanceSourceFallbackEnabled: Flow<Boolean>
+
+  suspend fun toggleAutoBalanceSourceFallback(enabled: Boolean)
+
   val themeChoice: Flow<ThemeSwitcher.Choice>
 
   val muxEnabled: Flow<Boolean>

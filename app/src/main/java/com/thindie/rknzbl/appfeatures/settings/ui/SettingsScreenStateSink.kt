@@ -23,6 +23,11 @@ internal fun settingsStateSink(
       state.copy(autoBalanceEnabled = enabled)
     }
 
+  screenScope.sub(repository.autoBalanceSourceFallbackEnabled)
+    .transition { state, enabled ->
+      state.copy(autoBalanceSourceFallbackEnabled = enabled)
+    }
+
   screenScope.sub(repository.muxEnabled)
     .transition { state, enabled ->
       state.copy(muxEnabled = enabled)

@@ -30,6 +30,12 @@ fun SettingsFlow.settings(
         null
       }
 
+      is ScreenCommand.ToggleAutoBalanceSourceFallback -> {
+        val current = s.autoBalanceSourceFallbackEnabled ?: false
+        repository.toggleAutoBalanceSourceFallback(!current)
+        null
+      }
+
       ScreenCommand.Back -> {
         back()
         null

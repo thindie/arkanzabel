@@ -58,6 +58,18 @@ class SettingsRepositoryImpl(
     autoBalanceSetting.set(enabled)
   }
 
+  // --- Auto-balance cross-source fallback ---
+  private val autoBalanceSourceFallbackSetting =
+    Setting<Boolean>(
+      read = { storage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) },
+      write = { storage.encodeSettings(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, it) },
+    )
+  override val autoBalanceSourceFallbackEnabled: Flow<Boolean> get() = autoBalanceSourceFallbackSetting.flow
+
+  override suspend fun toggleAutoBalanceSourceFallback(enabled: Boolean) {
+    autoBalanceSourceFallbackSetting.set(enabled)
+  }
+
   // --- MUX support ---
   private val muxSetting =
     Setting<Boolean>(

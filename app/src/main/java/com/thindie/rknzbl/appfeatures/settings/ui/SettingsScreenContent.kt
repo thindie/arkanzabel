@@ -206,6 +206,16 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
         },
       )
 
+      // The cross-source fallback only makes sense while the balance worker itself runs.
+      if (state.autoBalanceEnabled == true) {
+        ToggleRow(
+          label = stringResource(R.string.settings_autobalance_fallback_title),
+          subtitle = stringResource(R.string.settings_autobalance_fallback_subtitle),
+          checked = state.autoBalanceSourceFallbackEnabled ?: false,
+          onCheckedChange = { scope.send(ScreenCommand.ToggleAutoBalanceSourceFallback) },
+        )
+      }
+
       ToggleRow(
         label = stringResource(R.string.settings_local_storage_title),
         subtitle = stringResource(R.string.settings_local_storage_subtitle),

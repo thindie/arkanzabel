@@ -12,6 +12,9 @@ internal data class ScreenState(
   val autosaveEnabled: Boolean? = null,
   // Periodic profile auto-balance worker switch, default off
   val autoBalanceEnabled: Boolean? = null,
+  // When the active source pool is fully dead, switch to another built-in source of the same
+  // routing policy. Only meaningful while auto-balance is on; default off.
+  val autoBalanceSourceFallbackEnabled: Boolean? = null,
   val muxEnabled: Boolean? = null,
   // Evasive anti-DPI mode: fragmentation + noise + browser fingerprint on TLS/Reality handshakes
   val evasiveAntiDpiEnabled: Boolean? = null,

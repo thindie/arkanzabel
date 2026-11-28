@@ -103,6 +103,8 @@
     <string name="home_select_autobalance_subtitle">Автоматическое переключение на самый быстрый сервер</string>
     <string name="settings_autobalance_warning_title">Экспериментальная функция</string>
     <string name="settings_autobalance_warning_message">Автобалансировка периодически измеряет задержку серверов в фоне. Функция экспериментальная и быстрее расходует батарею. Включить?</string>
+    <string name="settings_autobalance_fallback_title">Резерв встроенного источника</string>
+    <string name="settings_autobalance_fallback_subtitle">Если все серверы текущего источника недоступны, переключиться на другой встроенный источник того же типа маршрутизации</string>
     <string name="btn_enable">Включить</string>
     <string name="btn_cancel">Отмена</string>
     <string name="settings_start_with_favorite_profiles_title">Запускать с избранными</string>

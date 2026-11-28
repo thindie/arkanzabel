@@ -9,6 +9,8 @@ internal sealed interface ScreenCommand : Command {
 
   data object ToggleAutoBalance : ScreenCommand
 
+  data object ToggleAutoBalanceSourceFallback : ScreenCommand
+
   data class SelectLanguage(val languageCode: String) : ScreenCommand
 
   data object ToggleMux : ScreenCommand

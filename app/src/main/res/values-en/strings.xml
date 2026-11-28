@@ -103,6 +103,8 @@
     <string name="home_select_autobalance_subtitle">Switch to the fastest server automatically</string>
     <string name="settings_autobalance_warning_title">Experimental feature</string>
     <string name="settings_autobalance_warning_message">Auto-balance periodically measures server latency in the background. This feature is experimental and drains the battery faster. Enable it?</string>
+    <string name="settings_autobalance_fallback_title">Built-in source fallback</string>
+    <string name="settings_autobalance_fallback_subtitle">When every server of the current source is unreachable, switch to another built-in source with the same routing type</string>
     <string name="btn_enable">Enable</string>
     <string name="btn_cancel">Cancel</string>
     <string name="settings_start_with_favorite_profiles_title">Start with favorites</string>
