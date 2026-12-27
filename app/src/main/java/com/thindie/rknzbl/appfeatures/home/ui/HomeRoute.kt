@@ -18,7 +18,6 @@ import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.NEXT_BEST_
 import com.thindie.rknzbl.appversion.AppVersionResolver
 import com.thindie.rknzbl.appversion.startLatestUpdate
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlin.time.Duration.Companion.seconds
@@ -118,12 +117,8 @@ internal fun HomeRoute(
         )
       }
 
-    screenScope.sub(
-      repository.stored.combine(repository.received) { stored, received ->
-        (stored?.isNotEmpty() == true) || (received?.isNotEmpty() == true)
-      },
-    ).transition { state, hasProfiles ->
-      state.copy(hasProfiles = hasProfiles)
+    screenScope.sub(repository.received).transition { state, received ->
+      state.copy(hasProfiles = received?.isNotEmpty() == true)
     }
 
     screenScope.sub(appVersionResolver.remoteVersion.debounce(3.seconds)).transition(

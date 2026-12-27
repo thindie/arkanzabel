@@ -6,9 +6,7 @@ import com.v2ray.ang.dto.ConnectionProfile
 
 @Immutable
 data class ScreenState(
-  val selectedTab: Int = 0,
   val profiles: List<ConnectionProfile> = emptyList(),
-  val savedProfiles: List<ConnectionProfile> = emptyList(),
   val connectedProfile: ConnectionProfile? = null,
   val profilesLoading: Boolean = false,
   val pingInProgress: Boolean = false,

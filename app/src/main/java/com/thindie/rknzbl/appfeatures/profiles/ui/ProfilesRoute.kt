@@ -8,14 +8,11 @@ import com.thindie.engine.core.sub
 import com.thindie.engine.core.transition
 import com.thindie.rknzbl.appfeatures.home.HomeSection
 import com.thindie.rknzbl.appfeatures.profiles.ProfilesFlow
-import com.thindie.rknzbl.appfeatures.profiles.deletesaved.deleteSavedProfiles
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.CONNECT_KEY
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.FETCH_KEY
 import com.thindie.rknzbl.application.work.GlobalJobManager.Companion.PING_KEY
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.withContext
 
 @Suppress("MagicNumber")
 internal fun ProfilesFlow.profiles() =
@@ -47,29 +44,8 @@ internal suspend fun ProfilesFlow.exec(
       null
     }
 
-    is ScreenCommand.SelectTab -> {
-      val next = s.copy(selectedTab = c.index)
-      if (c.index == 1) {
-        // Load stored profiles on demand: the reactive `stored` flow only emits
-        // after the local-storage cache has been populated by a read.
-        val stored =
-          withContext(Dispatchers.IO) {
-            repository.invalidateStoredCache()
-            repository.read()
-          }
-        next.copy(savedProfiles = stored)
-      } else {
-        next
-      }
-    }
-
     is ScreenCommand.ConnectProfile -> {
       globalJobManager.launchGlobal(CONNECT_KEY) { repository.connect(c.profile) }
-      null
-    }
-
-    ScreenCommand.OpenDeleteSavedProfiles -> {
-      go(deleteSavedProfiles())
       null
     }
 
@@ -103,10 +79,6 @@ internal fun ProfilesFlow.stateSink(screenScope: ScreenScope<ScreenState, Screen
     state.copy(
       profiles = allProfiles,
     )
-  }
-
-  screenScope.sub(repository.stored.filterNotNull()).transition { state, saved ->
-    state.copy(savedProfiles = saved)
   }
 
   // Service running state

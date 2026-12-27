@@ -21,7 +21,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +50,6 @@ class ConnectionProfileRepositoryImplTest {
     every { KeyValueStorage.getSelectServer() } returns null
     every { KeyValueStorage.getLastConnectionProfile() } returns null
     every { KeyValueStorage.decodeServerList() } returns emptyList()
-    every { KeyValueStorage.setLocalProfiles(any()) } just Runs
     every { KeyValueStorage.setCustomSourceUrl(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
     every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
@@ -85,91 +83,6 @@ class ConnectionProfileRepositoryImplTest {
       server = "srv-$id",
     )
 
-  // read()
-
-  @Test
-  fun `read local save parses stored body and caches it`() =
-    runTest {
-      val repository = createRepository()
-      val p1 = profile("a")
-      val p2 = profile("b")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1, p2)
-
-      assertEquals(listOf(p1, p2), repository.read())
-      // Second read is served from the in-memory cache.
-      assertEquals(listOf(p1, p2), repository.read())
-      verify(exactly = 1) { KeyValueStorage.getLocalProfiles() }
-    }
-
-  @Test
-  fun `read local save with empty body returns empty list`() =
-    runTest {
-      val repository = createRepository()
-      every { KeyValueStorage.getLocalProfiles() } returns null
-
-      assertTrue(repository.read().isEmpty())
-    }
-
-  // save()
-
-  @Test
-  fun `save with blank guid or undecodable profile returns false`() =
-    runTest {
-      val repository = createRepository()
-      every { KeyValueStorage.decodeServerConfig("bad") } returns null
-
-      assertFalse(repository.save(""))
-      assertFalse(repository.save("bad"))
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
-    }
-
-  @Test
-  fun `save local appends new profile and updates stored cache`() =
-    runTest {
-      val repository = createRepository()
-      val p = profile("new")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p
-      every { KeyValueStorage.getLocalProfiles() } returns ""
-
-      assertTrue(repository.save("g1"))
-
-      val written = slot<String>()
-      verify(exactly = 1) { KeyValueStorage.setLocalProfiles(capture(written)) }
-      assertEquals(SEP + json(p), written.captured)
-      assertEquals(listOf(p), repository.stored.first())
-    }
-
-  @Test
-  fun `save local returns false when profile is already stored`() =
-    runTest {
-      val repository = createRepository()
-      val p = profile("dup")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p
-      every { KeyValueStorage.getLocalProfiles() } returns json(p)
-
-      assertFalse(repository.save("g1"))
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
-    }
-
-  // delete()
-
-  @Test
-  fun `delete local removes profile and collapses double separators`() =
-    runTest {
-      val repository = createRepository()
-      val p1 = profile("a")
-      val p2 = profile("b")
-      val p3 = profile("c")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1, p2, p3)
-
-      repository.delete(p2)
-
-      val written = slot<String>()
-      verify(exactly = 1) { KeyValueStorage.setLocalProfiles(capture(written)) }
-      assertEquals(json(p1, p3), written.captured)
-      assertEquals(listOf(p1, p3), repository.stored.first())
-    }
-
   // fetch / flows
 
   @Test
@@ -198,30 +111,20 @@ class ConnectionProfileRepositoryImplTest {
     }
 
   @Test
-  fun `stored flow reflects saved profiles`() =
+  fun `invalidateCaches forces a refetch from the source`() =
     runTest {
-      val repository = createRepository()
-      every { KeyValueStorage.getLocalProfiles() } returns null
+      val url = "https://example.com/sub"
+      val repository = createRepository(sourceUrl = url)
+      coEvery { httpGateway.fetchSource(url) } returns json(profile("a")) andThen json(profile("b"))
 
-      assertNull(repository.stored.first())
-      repository.read()
-      assertEquals(emptyList<ConnectionProfile>(), repository.stored.first())
-    }
+      repository.fetch(force = false)
+      assertEquals(listOf(profile("a")), repository.received.first())
 
-  @Test
-  fun `invalidateCaches forces a re-read from storage`() =
-    runTest {
-      val repository = createRepository()
-      val p1 = profile("a")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1)
-      repository.read()
-
-      val p2 = profile("b")
       repository.invalidateCaches()
-      every { KeyValueStorage.getLocalProfiles() } returns json(p2)
+      repository.fetch(force = false)
 
-      assertEquals(listOf(p2), repository.read())
-      verify(exactly = 2) { KeyValueStorage.getLocalProfiles() }
+      assertEquals(listOf(profile("b")), repository.received.first())
+      coVerify(exactly = 2) { httpGateway.fetchSource(url) }
     }
 
   @Test
@@ -235,22 +138,6 @@ class ConnectionProfileRepositoryImplTest {
       repository.fetch(force = false)
 
       coVerify(exactly = 1) { httpGateway.fetchSource(url) }
-    }
-
-  // invalidateStoredCache / invalidateRemoteCache
-
-  @Test
-  fun `invalidateStoredCache forces a re-read of stored profiles`() =
-    runTest {
-      val repository = createRepository()
-      every { KeyValueStorage.getLocalProfiles() } returns json(profile("a"))
-      repository.read()
-
-      every { KeyValueStorage.getLocalProfiles() } returns json(profile("b"))
-      assertEquals(listOf(profile("a")), repository.read()) // still cached
-
-      repository.invalidateStoredCache()
-      assertEquals(listOf(profile("b")), repository.read())
     }
 
   // connect / disconnect via the gateway
@@ -449,18 +336,17 @@ class ConnectionProfileRepositoryImplTest {
   // sweepAntiDpiStrategy
 
   @Test
-  fun `sweep stamps the fastest catalogue strategy onto the stored profile`() =
+  fun `sweep stamps the fastest catalogue strategy onto the in-memory source profile`() =
     runTest {
       val target = profile("sw")
       val repository =
         createRepository(
+          sourceUrl = SOURCE_URL,
           antiDpiCatalogue = { catalogueOf(listOf("slow", "fast", "broken")) },
         )
+      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(target)
       every { vpnGateway.isRunning() } returns true
-      every { KeyValueStorage.getLocalProfiles() } returns json(target)
-      val saved = slot<String>()
-      every { KeyValueStorage.setLocalProfiles(capture(saved)) } just Runs
-      // Only the delay is read back by the sweep; the match on antiDpiStrategyId identifies the probe.
+      repository.fetch(true)
       coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "slow" }) } returns target.copy(delay = 300L)
       coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) } returns target.copy(delay = 100L)
       coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "broken" }) } returns target.copy(delay = -1L)
@@ -469,46 +355,27 @@ class ConnectionProfileRepositoryImplTest {
 
       assertEquals("fast", outcome?.winnerId)
       coVerify(exactly = 2) { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) }
-      assertTrue(saved.captured.contains("\"antiDpiStrategyId\":\"fast\""))
+      assertEquals(listOf(target.copy(antiDpiStrategyId = "fast")), repository.received.first())
     }
 
   @Test
-  fun `sweep stamps the in-memory copy when the stored profile is absent locally`() =
+  fun `sweep with no reachable strategy leaves the source profile unstamped`() =
     runTest {
       val target = profile("sw")
       val repository =
         createRepository(
           sourceUrl = SOURCE_URL,
-          antiDpiCatalogue = { catalogueOf(listOf("slow", "fast")) },
+          antiDpiCatalogue = { catalogueOf(listOf("a", "b")) },
         )
       coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(target)
       every { vpnGateway.isRunning() } returns true
       repository.fetch(true)
-      every { KeyValueStorage.getLocalProfiles() } returns null
-      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "slow" }) } returns target.copy(delay = 300L)
-      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) } returns target.copy(delay = 100L)
-
-      val outcome = repository.sweepAntiDpiStrategy(target)
-
-      assertEquals("fast", outcome?.winnerId)
-      assertEquals(listOf(target.copy(antiDpiStrategyId = "fast")), repository.received.first())
-    }
-
-  @Test
-  fun `sweep with no reachable strategy leaves the stored profile untouched`() =
-    runTest {
-      val target = profile("sw")
-      val repository =
-        createRepository(
-          antiDpiCatalogue = { catalogueOf(listOf("a", "b")) },
-        )
-      every { vpnGateway.isRunning() } returns true
       coEvery { httpGateway.ping(any()) } returns target.copy(delay = -1L)
 
       val outcome = repository.sweepAntiDpiStrategy(target)
 
       assertNull(outcome?.winnerId)
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
+      assertEquals(listOf(target), repository.received.first())
     }
 
   @Test

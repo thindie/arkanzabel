@@ -418,14 +418,6 @@ object KeyValueStorage {
     settingsStorage.encode(KEY_REMOTE_VERSION_FETCHED_AT_MS, fetchedAtMs)
   }
 
-  const val KEY_SAVED_PROFILES_JSON = "saved_profiles_json"
-
-  fun getLocalProfiles(): String? = mainStorage.decodeString(KEY_SAVED_PROFILES_JSON)
-
-  fun setLocalProfiles(profilesJson: String) {
-    mainStorage.encode(KEY_SAVED_PROFILES_JSON, profilesJson)
-  }
-
   // === Custom source URL (redesigned settings) ===
   // Presence of a non-blank URL means the custom source is active — no separate flag.
   private const val KEY_CUSTOM_SOURCE_URL = "custom_source_url"

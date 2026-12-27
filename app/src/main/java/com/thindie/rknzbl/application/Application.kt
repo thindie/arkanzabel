@@ -124,13 +124,9 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
             gateway.serviceState.value = WorkState.Idle
           }
 
-          is DaemonToMain.SaveProfile -> {
-            Log.d({ "ipc: Save Profile requested" }, "VPN")
-            val guid = KeyValueStorage.getSelectServer()
-            if (guid != null) applicationScope.connectionProfileRepository.save(guid)
-          }
-
-          is DaemonToMain.ProfileMeasured -> { }
+          is DaemonToMain.SaveProfile,
+          is DaemonToMain.ProfileMeasured,
+          -> { }
         }
       }
     }

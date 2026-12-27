@@ -34,13 +34,10 @@ import androidx.compose.ui.unit.dp
 import com.thindie.engine.core.ScreenScope
 import com.thindie.engine.uikit.AppScreen
 import com.thindie.engine.uikit.AppTheme
-import com.thindie.engine.uikit.Button
 import com.thindie.engine.uikit.CircularProgress
 import com.thindie.engine.uikit.ProfileBorderState
 import com.thindie.engine.uikit.SentenceRow
 import com.thindie.engine.uikit.SentenceRowIcon
-import com.thindie.engine.uikit.TabItem
-import com.thindie.engine.uikit.TabRow
 import com.thindie.engine.uikit.VSpacer
 import com.thindie.engine.uikit.profileBorder
 import com.thindie.engine.uikit.surface
@@ -66,115 +63,75 @@ fun ProfilesScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
               color = AppTheme.colors.contentPrimary,
             )
             AnimatedVisibility(
-              visible = st.selectedTab == 1,
-            ) {
-              VSpacer(8.dp)
-              Text(
-                text = stringResource(R.string.source_stored_local),
-                style = AppTheme.typography.bodySmall,
-                color = AppTheme.colors.contentSecondary,
-              )
-            }
-            AnimatedVisibility(
               modifier = Modifier.padding(vertical = 16.dp),
               visible = st.pingInProgress,
             ) {
               PingCancelCard(onClick = { scope.send(ScreenCommand.CancelPingProfiles) })
             }
             VSpacer(24.dp)
-            TabRow(
-              items =
-                listOf(
-                  TabItem(stringResource(R.string.profiles_tab_main)),
-                  TabItem(stringResource(R.string.profiles_tab_saved)),
-                ),
-              selected = st.selectedTab,
-              onTabSelected = { scope.send(ScreenCommand.SelectTab(it)) },
-            ) {
-              val profilesToShow = (if (it == 0) st.profiles else st.savedProfiles)
-              val loading = it == 0 && st.profilesLoading
-              if (loading) {
-                Box(
-                  modifier = Modifier.fillMaxSize(),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  CircularProgress()
-                }
-              } else if (profilesToShow.isEmpty()) {
-                EmptyProfilesContent(
-                  icon = if (it == 1) R.drawable.ic_folder_24 else R.drawable.ic_globus_24,
-                  title =
-                    if (it == 1) {
-                      stringResource(R.string.profiles_saved_empty)
-                    } else {
-                      stringResource(R.string.profiles_empty)
-                    },
-                  subtitle =
-                    if (it == 1) {
-                      null
-                    } else {
-                      stringResource(R.string.home_select_new_profiles_subtitle)
-                    },
-                )
-              } else {
-                LazyColumn(
-                  modifier =
-                    Modifier
-                      .padding(top = 16.dp)
-                      .fillMaxHeight(),
-                ) {
-                  items(profilesToShow) { profile ->
-                    val borderState =
-                      when {
-                        st.connectedProfile == profile -> ProfileBorderState.Connected
-                        else -> ProfileBorderState.Inactive
-                      }
+            if (st.profilesLoading) {
+              Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+              ) {
+                CircularProgress()
+              }
+            } else if (st.profiles.isEmpty()) {
+              EmptyProfilesContent(
+                icon = R.drawable.ic_globus_24,
+                title = stringResource(R.string.profiles_empty),
+                subtitle = stringResource(R.string.home_select_new_profiles_subtitle),
+              )
+            } else {
+              LazyColumn(
+                modifier =
+                  Modifier
+                    .padding(top = 16.dp)
+                    .fillMaxHeight(),
+              ) {
+                items(st.profiles) { profile ->
+                  val borderState =
+                    when {
+                      st.connectedProfile == profile -> ProfileBorderState.Connected
+                      else -> ProfileBorderState.Inactive
+                    }
 
-                    SentenceRow(
-                      modifier = Modifier.profileBorder(borderState).fillMaxWidth(),
-                      leading = {
-                        SentenceRowIcon(
-                          painter = painterResource(R.drawable.ic_internet_24),
-                          enabled = profile.delay != -1L,
-                          tintColor = profileIconTint(profile.delay),
-                        )
-                      },
-                      content = {
-                        Text(
-                          text = profile.remarks,
-                          style = AppTheme.typography.titleMedium,
-                          color = profileTitleColor(profile.delay),
-                        )
-                        VSpacer(2.dp)
-                        Text(
-                          text = profileSubtitle(profile),
-                          style = AppTheme.typography.bodyMedium,
-                          color = profileSubtitleColor(profile.delay),
-                        )
-                      },
-                      loading = false,
-                      enabled = profile.delay != -1L,
-                      onClick = { scope.send(ScreenCommand.ConnectProfile(profile)) },
-                    )
+                  SentenceRow(
+                    modifier = Modifier.profileBorder(borderState).fillMaxWidth(),
+                    leading = {
+                      SentenceRowIcon(
+                        painter = painterResource(R.drawable.ic_internet_24),
+                        enabled = profile.delay != -1L,
+                        tintColor = profileIconTint(profile.delay),
+                      )
+                    },
+                    content = {
+                      Text(
+                        text = profile.remarks,
+                        style = AppTheme.typography.titleMedium,
+                        color = profileTitleColor(profile.delay),
+                      )
+                      VSpacer(2.dp)
+                      Text(
+                        text = profileSubtitle(profile),
+                        style = AppTheme.typography.bodyMedium,
+                        color = profileSubtitleColor(profile.delay),
+                      )
+                    },
+                    loading = false,
+                    enabled = profile.delay != -1L,
+                    onClick = { scope.send(ScreenCommand.ConnectProfile(profile)) },
+                  )
 
-                    VSpacer(8.dp)
-                  }
+                  VSpacer(8.dp)
                 }
               }
             }
           }
-
-          if (st.selectedTab == 1 && st.savedProfiles.isNotEmpty()) {
-            VSpacer(24.dp)
-            Button(
-              text = stringResource(R.string.profiles_open_delete),
-              onClick = { scope.send(ScreenCommand.OpenDeleteSavedProfiles) },
-            )
-          }
         }
       }
 
-      if (st.selectedTab == 0 && st.profiles.isNotEmpty()) {
+      if (st.profiles.isNotEmpty()) {
         ProfilesFab(
           modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
           onClick = { scope.send(ScreenCommand.PingAllProfiles) },

@@ -39,7 +39,6 @@ class ConnectionProfileRepositoryImpl(
   private val vpnGateway: VpnServiceGateway,
   private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) : ConnectionProfileRepository {
-  private val localStorageKey = "prefs_stored"
   private val cacheLock: Any = Any()
   private val profilesInMemoryCache = mutableMapOf<String, Cache<List<ConnectionProfile>?>>()
 
@@ -71,19 +70,6 @@ class ConnectionProfileRepositoryImpl(
       current?.clear()
     }
     cacheVersion.update { it + 1 }
-  }
-
-  private fun invalidateStoredInternal() = invalidateInternal(localStorageKey)
-
-  private fun storageCacheInternal(): List<ConnectionProfile>? = cacheValueSyncInternal(localStorageKey)
-
-  private fun setStorageCacheInternal(profiles: List<ConnectionProfile>) {
-    setCacheInternal(localStorageKey, profiles)
-  }
-
-  private fun refreshStoredCacheInternal(body: String) {
-    invalidateStoredInternal()
-    setStorageCacheInternal(parseAndDeduplicate(body, STORED_PROFILES_SEPARATOR))
   }
 
   private val activeProfileCache = Cache<ConnectionProfile?>(null)
@@ -222,14 +208,12 @@ class ConnectionProfileRepositoryImpl(
   }
 
   /**
-   * Writes the swept strategy into every JSON copy of [profile] that survives the sweep: first the
-   * in-memory copy of the source list, then the stored profiles body. The in-memory copy decides
-   * the next connection in this session, so it must survive even when the storage side of the write
-   * is a remote endpoint that cannot be reached. Both ride the same
+   * Writes the swept strategy into the in-memory copy of the source list. The in-memory copy decides
+   * the next connection in this session. It rides the same
    * [ConnectionProfile.antiDpiStrategyId] field the daemon resolves at config-build time, so no
    * extra storage key is needed for the decision to reach the next connection.
    */
-  private suspend fun stampSweptStrategy(
+  private fun stampSweptStrategy(
     profile: ConnectionProfile,
     strategyId: String,
   ) {
@@ -243,27 +227,6 @@ class ConnectionProfileRepositoryImpl(
         },
       )
     }
-    updateStoredProfile(profile, profile.copy(antiDpiStrategyId = strategyId, delay = null))
-  }
-
-  /**
-   * Replaces the stored copy of [profile], matched by [ConnectionProfile.subscriptionId] the same
-   * way save and delete already match profiles, with [updated], then refreshes the derived caches.
-   * A no-op when the profile is not stored, e.g. a source profile the user never saved.
-   */
-  private suspend fun updateStoredProfile(
-    profile: ConnectionProfile,
-    updated: ConnectionProfile,
-  ) {
-    val currentBody = storage.getLocalProfiles().orEmpty()
-    val profiles = parseAndDeduplicate(currentBody, STORED_PROFILES_SEPARATOR)
-    if (profiles.none { it.subscriptionId == profile.subscriptionId }) return
-    val updatedBody =
-      profiles.joinToString(separator = STORED_PROFILES_SEPARATOR) {
-        if (it.subscriptionId == profile.subscriptionId) JsonUtil.toJson(updated) else JsonUtil.toJson(it)
-      }
-    storage.setLocalProfiles(updatedBody)
-    refreshStoredCacheInternal(updatedBody)
   }
 
   override suspend fun rebalance(): Boolean {
@@ -423,57 +386,6 @@ class ConnectionProfileRepositoryImpl(
   override val received: Flow<List<ConnectionProfile>?> =
     cacheVersion.map { storage.getCustomSourceUrl()?.let { url -> cacheValueSyncInternal(url) } }
 
-  // Stored (saved) profiles: view of the local-storage key's cache entry.
-  override val stored: Flow<List<ConnectionProfile>?> =
-    cacheVersion.map { storageCacheInternal() }
-
-  override suspend fun read(): List<ConnectionProfile> {
-    val cached = storageCacheInternal()
-    if (cached != null) return cached
-
-    val body = storage.getLocalProfiles().orEmpty()
-    Log.d({ "Read stored: body length=${body.length}" }, LOG_TAG)
-    val profiles = parseAndDeduplicate(body, STORED_PROFILES_SEPARATOR)
-    Log.d({ "Read stored: parsed ${profiles.size} profiles" }, LOG_TAG)
-    setStorageCacheInternal(profiles)
-    return profiles
-  }
-
-  override suspend fun save(guid: String): Boolean {
-    if (guid.isBlank()) return false
-    val profilePretty = storage.decodeServerConfig(guid)
-    if (profilePretty == null) {
-      Log.w({ "Save Profile: failure, decodeServerConfig" }, LOG_TAG)
-      return false
-    }
-    val currentBody = storage.getLocalProfiles().orEmpty()
-    val isSaved =
-      if (currentBody.isEmpty()) {
-        false
-      } else {
-        isSavedInternal(
-          connectionProfile = profilePretty,
-          currentBody = currentBody,
-        )
-      }
-    if (isSaved) return false
-    val profileJson = JsonUtil.toJson(profilePretty)
-    val updatedBody = currentBody + STORED_PROFILES_SEPARATOR + profileJson
-    storage.setLocalProfiles(updatedBody)
-    Log.i({ "Save Profile: success" }, LOG_TAG)
-    refreshStoredCacheInternal(updatedBody)
-    return true
-  }
-
-  override suspend fun delete(profile: ConnectionProfile) {
-    val profileJson = JsonUtil.toJson(profile)
-    val currentBody = storage.getLocalProfiles().orEmpty()
-    val filteredBody = currentBody.replace(oldValue = profileJson, "")
-    val fallbackBody = filteredBody.replace(oldValue = STORED_PROFILES_SEPARATOR + STORED_PROFILES_SEPARATOR, STORED_PROFILES_SEPARATOR)
-    storage.setLocalProfiles(fallbackBody)
-    refreshStoredCacheInternal(fallbackBody)
-  }
-
   override fun invalidateCaches() {
     invalidateCacheInternal()
   }
@@ -509,27 +421,10 @@ class ConnectionProfileRepositoryImpl(
     }
   }
 
-  private fun isSavedInternal(
-    connectionProfile: ConnectionProfile,
-    currentBody: String,
-  ): Boolean {
-    val id = connectionProfile.subscriptionId
-    Log.v({ "Save Profile: check for $id" }, LOG_TAG)
-    if (id in currentBody) {
-      Log.d({ "Save Profile: already saved" }, LOG_TAG)
-      return true
-    }
-    return false
-  }
-
   private fun activeProfileInternal(): ConnectionProfile? {
     val guid = storage.getSelectServer() ?: return null
     val profilePretty = storage.decodeServerConfig(guid)
     return profilePretty
-  }
-
-  override fun invalidateStoredCache() {
-    invalidateStoredInternal()
   }
 
   private suspend fun fetchFromSource(url: String): List<ConnectionProfile> {
@@ -567,7 +462,6 @@ private fun parseRemote(
     .filter { it.isNotEmpty() }
 }
 
-private const val STORED_PROFILES_SEPARATOR = "########"
 private const val FETCH_PROFILES_SEPARATOR = "\n"
 
 internal fun shouldRebalance(

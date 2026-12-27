@@ -8,10 +8,8 @@ import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.enums.Protocol
 import com.v2ray.ang.runtime.KeyValueStorage
 import com.v2ray.ang.util.JsonUtil
-import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +30,6 @@ class PingReactiveTest {
     mockkObject(KeyValueStorage)
     every { KeyValueStorage.getSelectServer() } returns null
     every { KeyValueStorage.decodeServerList() } returns emptyList()
-    every { KeyValueStorage.setLocalProfiles(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
     every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
     coEvery { httpGateway.fetchSource(any()) } returns ""
