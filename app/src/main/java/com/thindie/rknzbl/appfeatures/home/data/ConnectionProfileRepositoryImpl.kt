@@ -282,7 +282,9 @@ class ConnectionProfileRepositoryImpl(
   }
 
   override suspend fun rebalance(): Boolean {
-    val active = activeProfileCache.value.value ?: activeProfileInternal() ?: return false
+    val active =
+      activeProfileCache.value.value ?: activeProfileInternal() ?: storage.getLastConnectionProfile()
+        ?: return false
     val measured = pingInternal()
     val current =
       measured.firstOrNull { it.subscriptionId == active.subscriptionId }
@@ -425,7 +427,7 @@ class ConnectionProfileRepositoryImpl(
     // This handles the case where the activity was killed but the process survived
     // due to the background VPN service, so reopening the app shows the correct state.
     if (vpnGateway.isRunning()) {
-      val restored = activeProfileInternal()
+      val restored = activeProfileInternal() ?: storage.getLastConnectionProfile()
       if (restored != null) {
         activeProfileCache.set(restored)
       }

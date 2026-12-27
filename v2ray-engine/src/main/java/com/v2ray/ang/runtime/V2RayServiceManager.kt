@@ -375,6 +375,8 @@ object V2RayServiceManager {
       NotificationManager.cancelNotification()
       return false
     }
+    KeyValueStorage.setVpnSessionActive(true)
+    KeyValueStorage.setVpnSessionStartEpochMs(System.currentTimeMillis())
 
     try {
       broadcastersHolder.daemonBroadcastReceiver.sendEvent(DaemonToMain.StartSuccess(requireCurrentProfile))

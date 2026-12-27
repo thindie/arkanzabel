@@ -51,6 +51,7 @@ class ConnectionProfileRepositoryImplTest {
     // so side-effecting methods must be stubbed explicitly (they would otherwise hit MMKV).
     mockkObject(KeyValueStorage)
     every { KeyValueStorage.getSelectServer() } returns null
+    every { KeyValueStorage.getLastConnectionProfile() } returns null
     every { KeyValueStorage.decodeServerList() } returns emptyList()
     every { KeyValueStorage.setLocalProfiles(any()) } just Runs
     every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
@@ -419,6 +420,24 @@ class ConnectionProfileRepositoryImplTest {
 
       assertFalse(repository.rebalance())
       coVerify(exactly = 0) { httpGateway.ping(any()) }
+    }
+
+  @Test
+  fun `rebalance restores the active profile from the last connection after a process restart`() =
+    runTest {
+      val repository = createRepository(localSave = true, sourceUrl = SOURCE_URL)
+      val active = profile("a")
+      val other = profile("b")
+      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(active, other)
+      every { vpnGateway.isRunning() } returns true
+      every { KeyValueStorage.getLastConnectionProfile() } returns active
+      coEvery { httpGateway.ping(any()) } answers {
+        firstArg<ConnectionProfile>().copy(delay = if (firstArg<ConnectionProfile>().subscriptionId == "b") 100L else 400L)
+      }
+      repository.fetch(true)
+
+      assertTrue(repository.rebalance())
+      verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
     }
 
   @Test
