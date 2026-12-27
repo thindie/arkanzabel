@@ -11,8 +11,8 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Resolves the version published on the WebDAV [versionUrl] and exposes it as a flow so screens can
- * react when a newer build is available.
+ * Resolves the version published as the latest GitHub release and exposes it as a flow so
+ * screens can react when a newer build is available.
  *
  * The result is cached in storage with a one-week TTL: each launch re-checks only once the previous
  * fetch has expired, so the source is hit at most once a week. Resolution failures resolve to
@@ -34,7 +34,6 @@ interface AppVersionResolver {
 
 class AppVersionResolverImpl(
   private val gateway: ProfileHttpGateway,
-  private val versionUrl: String,
   private val localVersion: AppVersion,
   private val storage: KeyValueStorage,
 ) : AppVersionResolver {
@@ -60,9 +59,9 @@ class AppVersionResolverImpl(
   }
 
   private suspend fun fetchAndStore(): AppVersion? {
-    val raw = gateway.fetchAuthenticated(versionUrl)
-    val version = AppVersion.parse(raw)
-    if (version != null) storage.storeRemoteVersion(raw, System.currentTimeMillis())
+    val tag = TAG_NAME_REGEX.find(gateway.fetchSource(LATEST_RELEASE_URL))?.groupValues?.getOrNull(1)
+    val version = AppVersion.parse(tag)
+    if (version != null && tag != null) storage.storeRemoteVersion(tag, System.currentTimeMillis())
     return version
   }
 
@@ -81,6 +80,9 @@ class AppVersionResolverImpl(
 
   override fun isUpdateAvailable(remote: AppVersion?): Boolean = remote != null && remote > localVersion
 }
+
+private const val LATEST_RELEASE_URL = "https://api.github.com/repos/thindie/arkanzabel/releases/latest"
+private val TAG_NAME_REGEX = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"")
 
 /** How long a fetched remote version stays valid before the next network check is allowed. */
 private val VERSION_CACHE_TTL = 10.minutes

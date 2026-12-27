@@ -52,8 +52,6 @@ class ApplicationScope private constructor(application: Application) {
 
   private val profileHttpGateway: ProfileHttpGateway by lazy {
     ProfileHttpGatewayImpl(
-      userNameDefault = WEBDAV_DEFAULT_USERNAME.orEmpty(),
-      passwordDefault = WEBDAV_DEFAULT_PASSWORD.orEmpty(),
       ipcMainBroadcastReceiver = application.mainBroadcastReceiver,
     )
   }
@@ -61,7 +59,6 @@ class ApplicationScope private constructor(application: Application) {
   private val appVersionResolver: AppVersionResolver =
     AppVersionResolverImpl(
       gateway = profileHttpGateway,
-      versionUrl = BuildConfig.WEBDAV_VERSION_TXT_URL,
       localVersion = AppVersion.parse(BuildConfig.VERSION_NAME) ?: AppVersion(0),
       storage = KeyValueStorage,
     ).also { it.start(coroutineScope) }
@@ -127,9 +124,6 @@ class ApplicationScope private constructor(application: Application) {
   }
 
   companion object {
-    private val WEBDAV_DEFAULT_USERNAME: String? = BuildConfig.WEBDAV_DEFAULT_USERNAME.takeIf { it.isNotBlank() }
-    private val WEBDAV_DEFAULT_PASSWORD: String? = BuildConfig.WEBDAV_DEFAULT_PASSWORD.takeIf { it.isNotBlank() }
-
     fun configure(application: Application): ApplicationScope {
       return ApplicationScope(application)
     }
