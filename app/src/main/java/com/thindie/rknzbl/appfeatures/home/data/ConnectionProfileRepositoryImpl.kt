@@ -4,6 +4,8 @@ import com.thindie.engine.core.Cache
 import com.thindie.engine.core.Log
 import com.thindie.engine.core.WorkState
 import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceKind
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
@@ -37,6 +39,7 @@ class ConnectionProfileRepositoryImpl(
   private val storage: KeyValueStorage,
   private val httpGateway: ProfileHttpGateway,
   private val vpnGateway: VpnServiceGateway,
+  private val mirrorResolver: SourceMirrorResolver,
   private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) : ConnectionProfileRepository {
   private val cacheLock: Any = Any()
@@ -434,12 +437,30 @@ class ConnectionProfileRepositoryImpl(
       return cached
     }
 
-    Log.d({ "Read from source: fetching from network" }, LOG_TAG)
-    val body = httpGateway.fetchSource(url)
-    val profiles = parseAndDeduplicate(body, FETCH_PROFILES_SEPARATOR)
-    Log.d({ "Read from source: parsed ${profiles.size} profiles" }, LOG_TAG)
-    setCacheInternal(url, profiles)
-    return requireNotNull(cacheValueSyncInternal(url))
+    val kind = SourceKind.kindOf(url)
+    val mirrors = kind?.let { mirrorResolver.mirrorsFor(it, url) } ?: listOf(url)
+    val startIndex = kind?.let { mirrorResolver.startIndex(it) } ?: 0
+    var lastError: AppError? = null
+    for (index in startIndex until mirrors.size) {
+      try {
+        Log.d({ "Read from source: fetching from network ${mirrors[index]}" }, LOG_TAG)
+        val profiles = parseAndDeduplicate(httpGateway.fetchSource(mirrors[index]), FETCH_PROFILES_SEPARATOR)
+        Log.d({ "Read from source: parsed ${profiles.size} profiles" }, LOG_TAG)
+        if (profiles.isNotEmpty()) {
+          kind?.let { mirrorResolver.remember(it, index) }
+          setCacheInternal(url, profiles)
+          return requireNotNull(cacheValueSyncInternal(url))
+        }
+        kind?.let { mirrorResolver.remember(it, index + 1) }
+      } catch (e: AppError) {
+        lastError = e
+        kind?.let { mirrorResolver.remember(it, index + 1) }
+      }
+    }
+    kind?.let { mirrorResolver.reset(it) }
+    if (lastError != null) throw lastError
+    setCacheInternal(url, emptyList())
+    return emptyList()
   }
 
   private fun invalidateCacheInternal() {

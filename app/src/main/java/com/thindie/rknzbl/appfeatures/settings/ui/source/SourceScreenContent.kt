@@ -47,7 +47,6 @@ internal fun SourceScreenContent(scope: ScreenScope<SourceState, SourceCommand>)
   val subtitleAll = stringResource(R.string.source_subtitle_all_configs)
   val subtitleTop150 = stringResource(R.string.source_subtitle_top150_phone)
   val subtitleTop1501 = stringResource(R.string.source_subtitle_top150_phone_1)
-  val subtitleTop1502 = stringResource(R.string.source_subtitle_top150_phone_2)
   val subtitleRuServices = stringResource(R.string.source_subtitle_ru_services)
   val titleBlackSs = stringResource(R.string.source_black_ss_title)
   val titleWhiteCidr = stringResource(R.string.source_white_cidr_title)
@@ -226,34 +225,6 @@ internal fun SourceScreenContent(scope: ScreenScope<SourceState, SourceCommand>)
           scope.send(
             SourceCommand.SelectPreset(
               "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
-              titleWhiteCidr,
-            ),
-          )
-        },
-      )
-
-      VSpacer(8.dp)
-      SentenceRow(
-        modifier = Modifier.fillMaxWidth(),
-        leading = { SentenceRowIcon(painter = null) },
-        content = {
-          Text(
-            text = titleWhiteCidr,
-            style = AppTheme.typography.titleMedium,
-            color = AppTheme.colors.contentPrimary,
-          )
-          VSpacer(2.dp)
-          Text(
-            text = subtitleTop1502,
-            style = AppTheme.typography.bodyMedium,
-            color = AppTheme.colors.contentSecondary,
-          )
-        },
-        loading = false,
-        onClick = {
-          scope.send(
-            SourceCommand.SelectPreset(
-              "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile-2.txt",
               titleWhiteCidr,
             ),
           )

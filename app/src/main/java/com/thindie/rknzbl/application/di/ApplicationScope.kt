@@ -16,6 +16,7 @@ import com.thindie.rknzbl.appfeatures.profiles.di.ProfilesFlowModule
 import com.thindie.rknzbl.appfeatures.settings.SettingsFlow
 import com.thindie.rknzbl.appfeatures.settings.data.PerAppProxyRepositoryImpl
 import com.thindie.rknzbl.appfeatures.settings.data.SettingsRepositoryImpl
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.thindie.rknzbl.appfeatures.settings.di.SettingsFlowModule
 import com.thindie.rknzbl.appfeatures.settings.domain.PerAppProxyRepository
 import com.thindie.rknzbl.application.Application
@@ -65,11 +66,14 @@ class ApplicationScope private constructor(application: Application) {
       storage = KeyValueStorage,
     ).also { it.start(coroutineScope) }
 
+  private val mirrorResolver = SourceMirrorResolver()
+
   val connectionProfileRepository: ConnectionProfileRepository =
     ConnectionProfileRepositoryImpl(
       storage = KeyValueStorage,
       httpGateway = profileHttpGateway,
       vpnGateway = vpnStateTracker,
+      mirrorResolver = mirrorResolver,
     )
 
   val settingsRepository: SettingsRepository =

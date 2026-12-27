@@ -6,6 +6,7 @@ import com.thindie.rknzbl.appfeatures.home.data.ProfileHttpGateway
 import com.thindie.rknzbl.appfeatures.home.data.VpnServiceGateway
 import com.thindie.rknzbl.appfeatures.home.data.shouldRebalance
 import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.AntiDpiStrategy
@@ -30,6 +31,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -68,6 +70,7 @@ class ConnectionProfileRepositoryImplTest {
       storage = KeyValueStorage,
       httpGateway = httpGateway,
       vpnGateway = vpnGateway,
+      mirrorResolver = SourceMirrorResolver(),
       antiDpiCatalogue = antiDpiCatalogue,
     )
   }
@@ -138,6 +141,65 @@ class ConnectionProfileRepositoryImplTest {
       repository.fetch(force = false)
 
       coVerify(exactly = 1) { httpGateway.fetchSource(url) }
+    }
+
+  @Test
+  fun `fetch falls back to the next mirror when the primary throws`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_VLESS_RUS
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } throws AppError.ServerError.TimeOut
+      coEvery {
+        httpGateway.fetchSource("https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt")
+      } returns jsonLines(profile("a"))
+
+      repository.fetch(force = true)
+
+      assertEquals(listOf(profile("a")), repository.received.first())
+      coVerify(exactly = 1) { httpGateway.fetchSource(primary) }
+    }
+
+  @Test
+  fun `fetch falls back to the next mirror when the primary returns an empty body`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_VLESS_RUS
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } returns ""
+      coEvery {
+        httpGateway.fetchSource("https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt")
+      } returns jsonLines(profile("a"))
+
+      repository.fetch(force = true)
+
+      assertEquals(listOf(profile("a")), repository.received.first())
+    }
+
+  @Test
+  fun `fetch remembers the successful mirror and starts there on the next fetch`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_VLESS_RUS
+      val mirror = "https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt"
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } throws AppError.ServerError.TimeOut
+      coEvery { httpGateway.fetchSource(mirror) } returns jsonLines(profile("a"))
+
+      repository.fetch(force = true)
+      repository.invalidateCaches()
+      repository.fetch(force = true)
+
+      assertEquals(listOf(profile("a")), repository.received.first())
+      coVerify(exactly = 1) { httpGateway.fetchSource(primary) }
+    }
+
+  @Test
+  fun `fetch for ShadowSocks has no mirrors and propagates the primary error`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_SS_ALL_RUS
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } throws AppError.ServerError.TimeOut
+
+      assertFailsWith<AppError> { repository.fetch(force = true) }
+      coVerify(exactly = 1) { httpGateway.fetchSource(primary) }
     }
 
   // connect / disconnect via the gateway
@@ -263,8 +325,8 @@ class ConnectionProfileRepositoryImplTest {
       val liveSibling = ProfileSourcePresets.BLACK_VLESS_RUS_MOBILE
       val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = current)
       every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) } returns true
-      coEvery { httpGateway.fetchSource(unreachableSibling) } throws AppError.ServerError.TimeOut
-      coEvery { httpGateway.fetchSource(liveSibling) } returns jsonLines(profile("x"))
+      coEvery { httpGateway.fetchSource(match { it.contains("BLACK_SS") }) } throws AppError.ServerError.TimeOut
+      coEvery { httpGateway.fetchSource(match { it.contains("BLACK_VLESS_RUS_mobile") }) } returns jsonLines(profile("x"))
       coEvery { httpGateway.ping(match { it.subscriptionId == "x" }) } answers {
         firstArg<ConnectionProfile>().copy(delay = 250L)
       }
