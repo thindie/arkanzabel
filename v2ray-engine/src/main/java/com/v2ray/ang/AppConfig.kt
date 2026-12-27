@@ -41,7 +41,6 @@ object AppConfig {
   const val PREF_ROUTE_ONLY_ENABLED = "pref_route_only_enabled"
   const val PREF_PER_APP_PROXY = "pref_per_app_proxy"
   const val PREF_PER_APP_PROXY_SET = "pref_per_app_proxy_set"
-  const val PREF_BYPASS_APPS = "pref_bypass_apps"
   const val PREF_LOCAL_DNS_ENABLED = "pref_local_dns_enabled"
   const val PREF_FAKE_DNS_ENABLED = "pref_fake_dns_enabled"
   const val PREF_APPEND_HTTP_PROXY = "pref_append_http_proxy"
@@ -50,7 +49,6 @@ object AppConfig {
   const val PREF_VPN_BYPASS_LAN = "pref_vpn_bypass_lan"
   const val PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX = "pref_vpn_interface_address_config_index"
   const val PREF_VPN_MTU = "pref_vpn_mtu"
-  const val PREF_ROUTING_DOMAIN_STRATEGY = "pref_routing_domain_strategy"
   const val PREF_ROUTING_RULESET = "pref_routing_ruleset"
   const val PREF_MUX_ENABLED = "pref_mux_enabled"
   const val PREF_MUX_CONCURRENCY = "pref_mux_concurrency"
@@ -109,9 +107,6 @@ object AppConfig {
   const val PREF_DOUBLE_COLUMN_DISPLAY = "pref_double_column_display"
   const val PREF_LANGUAGE = "pref_language"
 
-  /** "start with favourite profiles" flag in settings MMKV — its own key so it is independent of local-save mode. */
-  const val PREF_START_WITH_FAVOURITES = "pref_start_with_favourites"
-
   const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
   const val PREF_PREFER_IPV6 = "pref_prefer_ipv6"
   const val PREF_PROXY_SHARING = "pref_proxy_sharing_enabled"
@@ -125,7 +120,6 @@ object AppConfig {
   const val PREF_IP_API_URL = "pref_ip_api_url"
   const val PREF_LOGLEVEL = "pref_core_loglevel"
   const val PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD = "pref_outbound_domain_resolve_method"
-  const val PREF_MODE = "pref_mode"
   const val PREF_CHECK_UPDATE_PRE_RELEASE = "pref_check_update_pre_release"
   const val PREF_GEO_FILES_SOURCES = "pref_geo_files_sources"
   const val PREF_USE_HEV_TUNNEL = "pref_use_hev_tunnel_v2"
@@ -220,7 +214,6 @@ object AppConfig {
   const val MSG_STATE_STOP = 4
   const val MSG_STATE_STOP_SUCCESS = 41
   const val MSG_STATE_RESTART = 5
-  const val MSG_STATE_SAVE_PROFILE = 55
 
   const val MSG_MEASURE_PROFILE = 62
   const val MSG_MEASURE_PROFILE_DONE = 63
@@ -246,8 +239,6 @@ object AppConfig {
   const val HYSTERIA2 = "hysteria2://"
   const val HY2 = "hy2://"
 
-  /** Give a good name to this, IDK*/
-  const val VPN = "VPN"
   const val VPN_MTU = 1500
 
   /** hev-sock5-tunnel read-write-timeout value */

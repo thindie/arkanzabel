@@ -18,30 +18,18 @@ class RoutingConfigStepTest {
       routing = V2rayConfig.Routing(domainStrategy = "", rules = arrayListOf()),
     )
 
-  private fun createSettings(
-    domainStrategy: String? = null,
-    rulesets: List<RulesetItem>? = null,
-  ) = mockk<SettingsReader>(relaxed = true).also {
-    every { it.getString(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY) } returns domainStrategy
-    every { it.getRoutingRulesets() } returns rulesets
-  }
+  private fun createSettings(rulesets: List<RulesetItem>? = null) =
+    mockk<SettingsReader>(relaxed = true).also {
+      every { it.getRoutingRulesets() } returns rulesets
+    }
 
   @Test
-  fun `applyRouting - falls back to AsIs when no strategy stored`() {
+  fun `applyRouting - always uses AsIs domain strategy`() {
     val step = RoutingConfigStep(createSettings())
 
     val result = step.applyRouting(emptyConfig())
 
     assertEquals("AsIs", result.routing.domainStrategy)
-  }
-
-  @Test
-  fun `applyRouting - uses stored domain strategy`() {
-    val step = RoutingConfigStep(createSettings(domainStrategy = "IPOnDemand"))
-
-    val result = step.applyRouting(emptyConfig())
-
-    assertEquals("IPOnDemand", result.routing.domainStrategy)
   }
 
   @Test

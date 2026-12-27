@@ -18,7 +18,6 @@ class DnsConfigStepTest {
     userHosts: String? = null,
     remoteDns: List<String> = listOf("8.8.8.8"),
     domesticDns: List<String> = listOf("1.1.1.1"),
-    vpnMode: Boolean = false,
     usingHevTun: Boolean = false,
   ) = mockk<SettingsReader>(relaxed = true).also {
     every { it.getBool(AppConfig.PREF_LOCAL_DNS_ENABLED, any()) } returns localDnsEnabled
@@ -27,7 +26,6 @@ class DnsConfigStepTest {
     every { it.getString(AppConfig.PREF_DNS_HOSTS) } returns userHosts
     every { it.getRemoteDnsServers() } returns remoteDns
     every { it.getDomesticDnsServers() } returns domesticDns
-    every { it.isVpnMode() } returns vpnMode
     every { it.isUsingHevTun() } returns usingHevTun
   }
 
@@ -206,7 +204,7 @@ class DnsConfigStepTest {
         routing = V2rayConfig.Routing(domainStrategy = "", rules = arrayListOf()),
       )
 
-    createStep(settings = createMockSettings(vpnMode = true, usingHevTun = true)).applyCustomLocalDns(config)
+    createStep(settings = createMockSettings(usingHevTun = true)).applyCustomLocalDns(config)
 
     val socksRule = config.routing.rules.firstOrNull { it.inboundTag?.contains("socks") == true }
     assertNotNull(socksRule, "socks rule should be added for HEV TUN VPN mode")
@@ -224,28 +222,12 @@ class DnsConfigStepTest {
         routing = V2rayConfig.Routing(domainStrategy = "", rules = arrayListOf()),
       )
 
-    createStep(settings = createMockSettings(vpnMode = true, usingHevTun = false)).applyCustomLocalDns(config)
+    createStep(settings = createMockSettings(usingHevTun = false)).applyCustomLocalDns(config)
 
     val tunRule = config.routing.rules.firstOrNull { it.inboundTag?.contains("tun") == true }
     assertNotNull(tunRule, "tun rule should be added for regular TUN VPN mode")
     assertEquals("dns-out", tunRule?.outboundTag)
     assertEquals("53", tunRule?.port)
-  }
-
-  @Test
-  fun `applyCustomLocalDns - does not add VPN rules when not in VPN mode`() {
-    val config =
-      V2rayConfig(
-        log = V2rayConfig.Log(),
-        inbounds = arrayListOf(),
-        outbounds = arrayListOf(),
-        routing = V2rayConfig.Routing(domainStrategy = "", rules = arrayListOf()),
-      )
-
-    createStep(settings = createMockSettings(vpnMode = false)).applyCustomLocalDns(config)
-
-    val vpnRules = config.routing.rules.filter { it.outboundTag == "dns-out" }
-    assertTrue(vpnRules.isEmpty(), "no VPN DNS rules should be added when not in VPN mode")
   }
 
   @Test

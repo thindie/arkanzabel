@@ -19,9 +19,6 @@ class PerAppProxyRepositoryImpl(
       read = { storage.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY) },
       write = { enabled ->
         storage.encodeSettings(AppConfig.PREF_PER_APP_PROXY, enabled)
-        if (enabled) {
-          storage.encodeSettings(AppConfig.PREF_BYPASS_APPS, false)
-        }
       },
     )
   override val selectedOnly: Flow<Boolean> = selectedOnlySetting.flow

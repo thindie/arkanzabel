@@ -13,9 +13,7 @@ internal class RoutingConfigStep(
 ) {
   fun applyRouting(v2rayConfig: V2rayConfig): V2rayConfig {
     try {
-      v2rayConfig.routing.domainStrategy =
-        settings.getString(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY)
-          ?: "AsIs"
+      v2rayConfig.routing.domainStrategy = "AsIs"
 
       val rulesetItems = settings.getRoutingRulesets()
       rulesetItems?.forEach { key ->

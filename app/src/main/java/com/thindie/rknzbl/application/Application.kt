@@ -124,9 +124,7 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
             gateway.serviceState.value = WorkState.Idle
           }
 
-          is DaemonToMain.SaveProfile,
-          is DaemonToMain.ProfileMeasured,
-          -> { }
+          is DaemonToMain.ProfileMeasured -> { }
         }
       }
     }

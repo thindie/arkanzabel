@@ -28,8 +28,6 @@ interface SettingsReader {
 
   fun getDomesticDnsServers(): List<String>
 
-  fun isVpnMode(): Boolean
-
   fun isUsingHevTun(): Boolean
 
   fun getRoutingRulesets(): List<RulesetItem>?

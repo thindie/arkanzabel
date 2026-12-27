@@ -36,26 +36,24 @@ internal class DnsConfigStep(
         )
       }
 
-      if (settings.isVpnMode()) {
-        if (settings.isUsingHevTun()) {
-          v2rayConfig.routing.rules.add(
-            0,
-            Rules(
-              inboundTag = arrayListOf("socks"),
-              outboundTag = "dns-out",
-              port = "53",
-            ),
-          )
-        } else {
-          v2rayConfig.routing.rules.add(
-            0,
-            Rules(
-              inboundTag = arrayListOf("tun"),
-              outboundTag = "dns-out",
-              port = "53",
-            ),
-          )
-        }
+      if (settings.isUsingHevTun()) {
+        v2rayConfig.routing.rules.add(
+          0,
+          Rules(
+            inboundTag = arrayListOf("socks"),
+            outboundTag = "dns-out",
+            port = "53",
+          ),
+        )
+      } else {
+        v2rayConfig.routing.rules.add(
+          0,
+          Rules(
+            inboundTag = arrayListOf("tun"),
+            outboundTag = "dns-out",
+            port = "53",
+          ),
+        )
       }
 
       if (v2rayConfig.outbounds.none { e -> e.protocol == "dns" && e.tag == "dns-out" }) {

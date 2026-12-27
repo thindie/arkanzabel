@@ -11,7 +11,6 @@ import com.v2ray.ang.dto.AssetUrlItem
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.RulesetItem
 import com.v2ray.ang.dto.ServerAffiliationInfo
-import com.v2ray.ang.dto.SubscriptionCache
 import com.v2ray.ang.dto.SubscriptionItem
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
@@ -205,23 +204,6 @@ object KeyValueStorage {
     if (decodeSubsList().isNotEmpty()) return
     val subsList = subStorage.allKeys()?.toMutableList() ?: mutableListOf()
     encodeSubsList(subsList)
-  }
-
-  fun decodeSubscriptions(): List<SubscriptionCache> {
-    initSubsList()
-    val subscriptions = mutableListOf<SubscriptionCache>()
-    decodeSubsList().forEach { key ->
-      val json = subStorage.decodeString(key)
-      if (!json.isNullOrBlank()) {
-        val item = JsonUtil.fromJson(json, SubscriptionItem::class.java)
-        if (item == null) {
-          Log.w({ "Skip invalid subscription item: $key" }, AppConfig.TAG)
-          return@forEach
-        }
-        subscriptions.add(SubscriptionCache(key, item))
-      }
-    }
-    return subscriptions
   }
 
   fun removeSubscription(subid: String) {
@@ -426,38 +408,11 @@ object KeyValueStorage {
     }
   }
 
-  // === Legacy custom source (classic design): URL + separate enabled flag ===
-  private const val KEY_LEGACY_CUSTOM_SOURCE_URL = "custom_source_url_legacy"
-  private const val KEY_LEGACY_CUSTOM_SOURCE_ENABLED = "custom_source_enabled_legacy"
-
-  @Deprecated("Legacy classic-design source; redesigned settings use getCustomSourceUrl/setCustomSourceUrl")
-  fun getLegacyCustomSourceUrl(): String? = decodeSettingsString(KEY_LEGACY_CUSTOM_SOURCE_URL)
-
-  @Deprecated("Legacy classic-design source; redesigned settings use getCustomSourceUrl/setCustomSourceUrl")
-  fun setLegacyCustomSourceUrl(url: String?): Boolean {
-    return encodeSettings(KEY_LEGACY_CUSTOM_SOURCE_URL, url)
-  }
-
-  @Deprecated("Legacy classic-design source flag; redesigned settings derive the state from URL presence")
-  fun isLegacyCustomSourceEnabled(): Boolean = decodeSettingsBool(KEY_LEGACY_CUSTOM_SOURCE_ENABLED, false)
-
-  @Deprecated("Legacy classic-design source flag; redesigned settings derive the state from URL presence")
-  fun setLegacyCustomSourceEnabled(enabled: Boolean): Boolean {
-    return encodeSettings(KEY_LEGACY_CUSTOM_SOURCE_ENABLED, enabled)
-  }
-
   fun getThemeMode(): String? = decodeSettingsString(KEY_THEME_MODE)
 
   fun setThemeMode(mode: String): Boolean {
     return encodeSettings(KEY_THEME_MODE, mode)
   }
-
-  fun isStartWithFavouritesEnabled(): Boolean = decodeSettingsBool(KEY_START_WITH_FAVOURITES, false)
-
-  fun setStartWithFavourites(enabled: Boolean): Boolean {
-    return encodeSettings(KEY_START_WITH_FAVOURITES, enabled)
-  }
 }
 
 private const val KEY_THEME_MODE = "theme_mode"
-private const val KEY_START_WITH_FAVOURITES = "start_with_favourites"

@@ -9,7 +9,6 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.GEOIP_PRIVATE
 import com.v2ray.ang.AppConfig.GEOSITE_PRIVATE
 import com.v2ray.ang.AppConfig.TAG_DIRECT
-import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.RulesetItem
 import com.v2ray.ang.dto.V2rayConfig
@@ -269,13 +268,7 @@ object SettingsManager {
     return KeyValueStorage.decodeSettingsBool(AppConfig.PREF_USE_HEV_TUNNEL, false)
   }
 
-  fun isVpnMode(): Boolean {
-    val mode = KeyValueStorage.decodeSettingsString(AppConfig.PREF_MODE) ?: VPN
-    return mode == VPN
-  }
-
   fun ensureDefaultSettings() {
-    ensureDefaultValue(AppConfig.PREF_MODE, VPN)
     ensureDefaultValue(AppConfig.PREF_VPN_DNS, AppConfig.DNS_VPN)
     ensureDefaultValue(AppConfig.PREF_VPN_MTU, AppConfig.VPN_MTU.toString())
     ensureDefaultValue(

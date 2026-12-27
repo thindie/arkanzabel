@@ -377,7 +377,7 @@ object V2rayConfigManager {
   //region some sub function
 
   private fun needTun(): Boolean {
-    return SettingsManager.isVpnMode() && !SettingsManager.isUsingHevTun()
+    return !SettingsManager.isUsingHevTun()
   }
 
   /**
