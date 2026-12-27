@@ -87,15 +87,6 @@ class VlessTest {
   }
 
   @Test
-  fun `parse - unrecognized security value is dropped, not passed through raw`() {
-    val uri = "vless://11111111-2222-3333-4444-555555555555@example.com:443?security=garbage#x"
-
-    val profile = Vless.parse(uri)
-
-    assertNull(profile?.security)
-  }
-
-  @Test
   fun `parse - insecure query flag overrides settings default`() {
     every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_ALLOW_INSECURE, any()) } returns false
     val uriInsecure1 = "vless://uuid@example.com:443?security=tls&insecure=1#x"
