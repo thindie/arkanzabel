@@ -4,6 +4,7 @@ import com.thindie.engine.core.WorkState
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.SweepOutcome
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface ConnectionProfileRepository {
   fun invalidateCaches()
@@ -42,5 +43,9 @@ interface ConnectionProfileRepository {
 
   suspend fun asapProfile()
 
+  val rebalanceState: StateFlow<RebalanceState>
+
   suspend fun rebalance(): Boolean
+
+  fun reportRebalanceFailure(message: String)
 }

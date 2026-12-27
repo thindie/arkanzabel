@@ -7,6 +7,7 @@ import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
 import com.thindie.rknzbl.appfeatures.settings.data.source.SourceKind
 import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
+import com.thindie.rknzbl.domain.RebalanceState
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.AntiDpiStrategy
@@ -23,6 +24,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -76,6 +78,14 @@ class ConnectionProfileRepositoryImpl(
   }
 
   private val activeProfileCache = Cache<ConnectionProfile?>(null)
+
+  private val rebalanceStateInternal = MutableStateFlow<RebalanceState>(RebalanceState.NotLaunched)
+
+  override val rebalanceState: StateFlow<RebalanceState> = rebalanceStateInternal
+
+  override fun reportRebalanceFailure(message: String) {
+    rebalanceStateInternal.value = RebalanceState.Error(message)
+  }
 
   // Emits null while the VPN service reports an error, so a failed start does not look connected.
   override val connected: Flow<ConnectionProfile?> =
@@ -237,6 +247,7 @@ class ConnectionProfileRepositoryImpl(
     val active =
       activeProfileCache.value.value ?: activeProfileInternal() ?: storage.getLastConnectionProfile()
         ?: return false
+    rebalanceStateInternal.value = RebalanceState.Running
     val measured = pingInternal()
     val current =
       measured.firstOrNull { it.subscriptionId == active.subscriptionId }
@@ -248,18 +259,30 @@ class ConnectionProfileRepositoryImpl(
         .filter { it.delay?.let { d -> d > 0 } == true && it.subscriptionId != active.subscriptionId }
         .minByOrNull { it.delay ?: Long.MAX_VALUE }
     if (best != null) {
-      val bestDelay = best.delay ?: return false
-      if (!shouldRebalance(currentDelay, bestDelay)) return false
+      val bestDelay =
+        best.delay ?: run {
+          rebalanceStateInternal.value = RebalanceState.KeptCurrent
+          return false
+        }
+      if (!shouldRebalance(currentDelay, bestDelay)) {
+        rebalanceStateInternal.value = RebalanceState.KeptCurrent
+        return false
+      }
       Log.i(
         { "Auto-balance: switching, current delay=$currentDelay, best delay=$bestDelay" },
         LOG_TAG,
       )
       connect(best)
+      rebalanceStateInternal.value = RebalanceState.Switched
       return true
     }
-    // The active source holds no reachable server anymore: if the active profile is dead too,
-    // probe sibling built-in sources of the same routing policy.
-    return fallbackToLiveSource(currentDelay)
+    if (fallbackToLiveSource(currentDelay)) {
+      rebalanceStateInternal.value = RebalanceState.Switched
+      return true
+    }
+    rebalanceStateInternal.value =
+      if (currentDelay > 0L) RebalanceState.KeptCurrent else RebalanceState.NoReachable
+    return false
   }
 
   /**

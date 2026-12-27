@@ -63,6 +63,7 @@ class ProfileBalanceWorker(
           throw cancellation
         } catch (e: Exception) {
           failed.set(true)
+          repository.reportRebalanceFailure(e.message ?: "Auto-balance failed")
         }
       } ?: return Result.success()
     job.join()

@@ -7,6 +7,7 @@ import com.thindie.rknzbl.appfeatures.home.data.VpnServiceGateway
 import com.thindie.rknzbl.appfeatures.home.data.shouldRebalance
 import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
 import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
+import com.thindie.rknzbl.domain.RebalanceState
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.AntiDpiStrategy
@@ -278,8 +279,19 @@ class ConnectionProfileRepositoryImplTest {
       every { KeyValueStorage.getLastConnectionProfile() } returns profile("a")
 
       assertFalse(repository.rebalance())
+      assertEquals(RebalanceState.NotLaunched, repository.rebalanceState.first())
       coVerify(exactly = 0) { httpGateway.ping(any()) }
       verify(exactly = 0) { vpnGateway.startVService(any()) }
+    }
+
+  @Test
+  fun `reportRebalanceFailure publishes an error state`() =
+    runTest {
+      val repository = createRepository(sourceUrl = SOURCE_URL)
+
+      repository.reportRebalanceFailure("Connection failed")
+
+      assertEquals(RebalanceState.Error(message = "Connection failed"), repository.rebalanceState.first())
     }
 
   @Test
@@ -306,6 +318,7 @@ class ConnectionProfileRepositoryImplTest {
       val repository = prepareMeasuredSweep(400L, 100L)
 
       assertTrue(repository.rebalance())
+      assertEquals(RebalanceState.Switched, repository.rebalanceState.first())
       verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
     }
 
@@ -316,6 +329,7 @@ class ConnectionProfileRepositoryImplTest {
       val repository = prepareMeasuredSweep(200L, 180L)
 
       assertFalse(repository.rebalance())
+      assertEquals(RebalanceState.KeptCurrent, repository.rebalanceState.first())
       // Exactly one startVService call: the initial connect, no switch.
       verify(exactly = 1) { vpnGateway.startVService(any()) }
     }
@@ -354,6 +368,7 @@ class ConnectionProfileRepositoryImplTest {
       val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = ProfileSourcePresets.BLACK_VLESS_RUS)
 
       assertFalse(repository.rebalance())
+      assertEquals(RebalanceState.NoReachable, repository.rebalanceState.first())
       coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_SS_ALL_RUS) }
       verify(exactly = 0) { KeyValueStorage.setCustomSourceUrl(any()) }
     }
