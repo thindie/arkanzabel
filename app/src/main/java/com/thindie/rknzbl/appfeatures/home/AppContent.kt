@@ -51,7 +51,6 @@ fun AppContent(
   onHomeClick: () -> Unit,
   onProfilesClick: () -> Unit,
   onSettingsClick: () -> Unit,
-  onLogsClick: () -> Unit,
 ) {
   val themeSwitcher =
     remember {
@@ -128,7 +127,6 @@ fun AppContent(
                       0 -> onHomeClick()
                       1 -> onProfilesClick()
                       2 -> onSettingsClick()
-                      3 -> onLogsClick()
                     }
                   },
                 )
@@ -150,13 +148,12 @@ private fun rememberNavItems(): List<BottomNavItem> {
   val homeIcon = painterResource(R.drawable.ic_home_24)
   val profilesIcon = painterResource(R.drawable.ic_folder_24)
   val settingsIcon = painterResource(R.drawable.ic_settings_24)
-  val logsIcon = painterResource(R.drawable.ic_attention_24)
 
   val homeTitle = stringResource(R.string.bottom_nav_home)
   val profilesTitle = stringResource(R.string.bottom_nav_profiles)
   val settingsTitle = stringResource(R.string.bottom_nav_settings)
 
-  return remember(homeIcon, profilesIcon, settingsIcon, logsIcon) {
+  return remember(homeIcon, profilesIcon, settingsIcon) {
     listOf(
       BottomNavItem(icon = homeIcon, title = homeTitle),
       BottomNavItem(icon = profilesIcon, title = profilesTitle),
@@ -172,5 +169,4 @@ private fun navIndexFor(section: HomeSection): Int =
     HomeSection.Home -> 0
     HomeSection.Profiles -> 1
     HomeSection.Settings -> 2
-    HomeSection.Logs -> 3
   }
