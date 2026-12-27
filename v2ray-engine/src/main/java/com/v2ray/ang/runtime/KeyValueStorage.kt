@@ -5,7 +5,6 @@ import com.google.gson.JsonIOException
 import com.tencent.mmkv.MMKV
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.AppConfig.PREF_IS_BOOTED
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
 import com.v2ray.ang.dto.AssetUrlCache
 import com.v2ray.ang.dto.AssetUrlItem
@@ -376,12 +375,6 @@ object KeyValueStorage {
   ): Boolean = settingsStorage.decodeBool(key, defaultValue)
 
   fun decodeSettingsStringSet(key: String): Set<String>? = settingsStorage.decodeStringSet(key)?.toSet()
-
-  fun encodeStartOnBoot(startOnBoot: Boolean) {
-    encodeSettings(PREF_IS_BOOTED, startOnBoot)
-  }
-
-  fun decodeStartOnBoot(): Boolean = decodeSettingsBool(PREF_IS_BOOTED, false)
 
   fun setVpnSessionActive(active: Boolean) {
     mainStorage.encode(AppConfig.PREF_VPN_SESSION_ACTIVE, active)
