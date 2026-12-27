@@ -61,6 +61,11 @@
     <string name="home_tap_to_connect">Tap to connect</string>
     <string name="home_btn_disconnect">Disconnect</string>
     <string name="home_btn_connect">Connect</string>
+    <string name="home_rebalance_running">Auto-balance in progress</string>
+    <string name="home_rebalance_switched">Auto-balance switched to a faster profile</string>
+    <string name="home_rebalance_kept">Auto-balance: no better profile found</string>
+    <string name="home_rebalance_no_reachable">Auto-balance: no reachable profiles found</string>
+    <string name="home_rebalance_error">Auto-balance failed: %s</string>
     <string name="home_profile_unreachable">Unreachable</string>
     <string name="home_profile_ping_ms">%s ms</string>
     <string name="home_downloaded_profiles_header">Downloaded profiles</string>

@@ -61,6 +61,11 @@
     <string name="home_tap_to_connect">Нажмите для подключения</string>
     <string name="home_btn_disconnect">Отключить</string>
     <string name="home_btn_connect">Подключить</string>
+    <string name="home_rebalance_running">Автобалансировка выполняется</string>
+    <string name="home_rebalance_switched">Автобалансировка переключилась на более быстрый профиль</string>
+    <string name="home_rebalance_kept">Автобалансировка: более быстрый профиль не найден</string>
+    <string name="home_rebalance_no_reachable">Автобалансировка: достижимых профилей не найдено</string>
+    <string name="home_rebalance_error">Автобалансировка не удалась: %s</string>
     <string name="home_profile_unreachable">Недоступен</string>
     <string name="home_profile_ping_ms">%s мс</string>
     <string name="home_downloaded_profiles_header">Скачанные профили</string>

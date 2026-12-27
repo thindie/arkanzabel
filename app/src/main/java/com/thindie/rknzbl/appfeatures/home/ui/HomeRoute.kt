@@ -87,6 +87,10 @@ internal fun HomeRoute(
       state.copy(autoBalancing = running)
     }
 
+    screenScope.sub(repository.rebalanceState).transition { state, rebalance ->
+      state.copy(rebalanceState = rebalance)
+    }
+
     val connectRunning = globalJobManager.isRunning(CONNECT_KEY)
     screenScope.sub(connectRunning).transition { state, running ->
       if (running) state.copy(screenVpnState = ScreenVpnState.TurningOn) else state
