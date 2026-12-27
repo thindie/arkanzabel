@@ -714,7 +714,7 @@ private fun FaqPortalRowPreview() {
   AppTheme {
     FaqPortalRow(
       label = "FAQ",
-      subtitle = "WebDAV, per-app proxy, notification legend and logs",
+      subtitle = "Per-app proxy, notification legend, logs and updates",
       onClick = {},
     )
   }

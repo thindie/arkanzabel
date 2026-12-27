@@ -109,22 +109,10 @@
     <string name="btn_cancel">Cancel</string>
     <string name="settings_start_with_favorite_profiles_title">Start with favorites</string>
     <string name="settings_start_with_favorite_profiles_subtitle">Open saved profiles on app launch</string>
-    <string name="settings_local_storage_title">Local storage</string>
-    <string name="settings_local_storage_subtitle">Store profiles on this device instead of your WebDAV server</string>
     <string name="settings_custom_source_title">Custom source URL</string>
     <string name="settings_custom_source_subtitle_off">Not set</string>
     <string name="settings_custom_source_save">Save</string>
     <string name="settings_custom_source_placeholder">https://example.com/configs.json</string>
-    <string name="settings_webdav_title">WebDAV storage</string>
-    <string name="settings_webdav_subtitle">Store and sync downloaded profiles on a WebDAV server. Enter the endpoint URL, login and password.</string>
-    <string name="settings_webdav_subtitle_off">Default</string>
-    <string name="settings_webdav_url_placeholder">https://example.com/webdav/profiles.json</string>
-    <string name="settings_webdav_username_placeholder">Username</string>
-    <string name="settings_webdav_password_placeholder">Password</string>
-    <string name="settings_webdav_save">Save</string>
-    <string name="settings_webdav_clear">Clear</string>
-    <string name="settings_webdav_use_defaults_title">Use defaults</string>
-    <string name="settings_webdav_use_defaults_subtitle">Apply built-in server settings instead of entering them manually</string>
     <string name="settings_speed_notification_title">Speed notification</string>
     <string name="settings_speed_notification_subtitle">Show download/upload speed in status bar</string>
     <string name="btn_close">Close</string>
@@ -216,8 +204,6 @@
     <string name="source_stored_selected_count">%d selected</string>
     <string name="source_stored_delete">Delete</string>
     <string name="source_stored_delete_subtitle">Remove selected profiles</string>
-    <string name="source_stored_local">Local storage</string>
-    <string name="source_stored_remote">Remote (WebDAV)</string>
 
     <!-- Per-app proxy strings -->
     <string name="per_app_proxy_title">Per-App Proxy</string>
@@ -243,19 +229,7 @@
     <string name="error_connection_failed">Failed to connect</string>
     <string name="error_http_failed">HTTP request failed</string>
 
-    <!-- WebDAV error strings -->
-    <string name="webdav_error_unauthorized">WebDAV: Unauthorized (check credentials)</string>
-    <string name="webdav_error_forbidden">WebDAV: Access forbidden</string>
-    <string name="webdav_error_not_found_url">WebDAV: URL not found</string>
-    <string name="webdav_error_not_found">WebDAV: Resource not found</string>
-    <string name="webdav_error_conflict">WebDAV: Conflict (file exists)</string>
-    <string name="webdav_error_invalid_response">WebDAV: Invalid server response</string>
-    <string name="webdav_error_upload_open">WebDAV: Failed to open upload stream</string>
 
-    <!-- Storage mode warning -->
-    <string name="storage_mode_warning_title">Warning!</string>
-    <string name="storage_mode_warning_message">If you enable local storage, you will be isolated from other users\' samples. Local profiles will not participate in the shared pool.</string>
-    <string name="storage_mode_warning_ok">Understood</string>
 
     <!-- Force profile measurement (speedtest) -->
     <string name="settings_force_profile_measure_title">Force profile measurement</string>
@@ -281,7 +255,7 @@
     <!-- FAQ -->
     <string name="settings_section_help">Help</string>
     <string name="faq_row_title">FAQ</string>
-    <string name="faq_row_subtitle">WebDAV, per-app proxy, notification legend and logs</string>
+    <string name="faq_row_subtitle">Per-app proxy, notification legend, logs and updates</string>
     <string name="faq_screen_title">FAQ</string>
     <string name="help_row_title">Help</string>
     <string name="help_row_subtitle">FAQ, licenses, VPN setup</string>
@@ -324,11 +298,6 @@
     <string name="vpnsetup_battery_step_optimize">Open Battery (or App power management, or Battery optimization).</string>
     <string name="vpnsetup_battery_step_unrestricted">Set it to Unrestricted / Not optimized.</string>
 
-    <string name="faq_storage_title">Where are my profiles stored?</string>
-    <string name="faq_storage_body_1">By default, Arkanzabel syncs your connection profiles over WebDAV — a shared community pool. Profiles you add or edit become available to other users of the app, and new ones from the pool appear for you.</string>
-    <string name="faq_storage_body_2">If you prefer to keep your profiles private, switch Storage mode in Settings → General to local. Your profiles will then live only on this device and won\'t participate in the shared pool.</string>
-    <string name="faq_storage_diagram_remote">Remote: Profiles → WebDAV server → shared pool</string>
-    <string name="faq_storage_diagram_local">Local: Profiles → this device only</string>
 
     <string name="faq_perapp_title">How to route specific apps through the VPN?</string>
     <string name="faq_perapp_body_1">By default, all app traffic goes through the tunnel. If you want only certain apps — for example a messenger or a browser — to use the proxy while everything else stays direct, open per-app proxy.</string>
