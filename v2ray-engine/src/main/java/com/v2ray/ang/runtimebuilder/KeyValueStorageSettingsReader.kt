@@ -30,8 +30,6 @@ class KeyValueStorageSettingsReader : SettingsReader {
 
   override fun getDomesticDnsServers(): List<String> = SettingsManager.getDomesticDnsServers()
 
-  override fun isVpnMode(): Boolean = SettingsManager.isVpnMode()
-
   override fun isUsingHevTun(): Boolean = SettingsManager.isUsingHevTun()
 
   override fun getRoutingRulesets(): List<RulesetItem>? = KeyValueStorage.decodeRoutingRulesets()

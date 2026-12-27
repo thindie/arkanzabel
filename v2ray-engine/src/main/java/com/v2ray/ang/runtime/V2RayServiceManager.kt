@@ -22,7 +22,6 @@ import com.v2ray.ang.ipc.FromMainToDaemon
 import com.v2ray.ang.ipc.putProfile
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
-import com.v2ray.ang.v2raydaemon.V2RayProxyOnlyService
 import com.v2ray.ang.v2raydaemon.V2RayVpnService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -150,11 +149,6 @@ object V2RayServiceManager {
         }
       }
 
-      is FromMainToDaemon.SaveProfile -> {
-        Log.i({ "Daemon command: Save Profile" }, AppConfig.TAG)
-        broadcastersHolder.daemonBroadcastReceiver.sendEvent(DaemonToMain.SaveProfile)
-      }
-
       is FromMainToDaemon.MeasureProfile -> {
         Log.i({ "Daemon command: Measure Profile" }, AppConfig.TAG)
         managerScope.launch {
@@ -260,11 +254,7 @@ object V2RayServiceManager {
       Log.i({ context.getString(R.string.toast_services_start) }, AppConfig.TAG)
     }
     val intent =
-      if (SettingsManager.isVpnMode()) {
-        Intent(context.applicationContext, V2RayVpnService::class.java)
-      } else {
-        Intent(context.applicationContext, V2RayProxyOnlyService::class.java)
-      }.apply {
+      Intent(context.applicationContext, V2RayVpnService::class.java).apply {
         putProfile(connectionProfile)
       }
     currentConfigInternal = connectionProfile
@@ -351,7 +341,7 @@ object V2RayServiceManager {
     }
 
     try {
-      NotificationManager.showNotification(config, false)
+      NotificationManager.showNotification(config)
       CoreLogFiles.truncateAll(service)
       coreController.startLoop(result.json, tunFd)
     } catch (runtime: Exception) {
@@ -375,6 +365,8 @@ object V2RayServiceManager {
       NotificationManager.cancelNotification()
       return false
     }
+    KeyValueStorage.setVpnSessionActive(true)
+    KeyValueStorage.setVpnSessionStartEpochMs(System.currentTimeMillis())
 
     try {
       broadcastersHolder.daemonBroadcastReceiver.sendEvent(DaemonToMain.StartSuccess(requireCurrentProfile))

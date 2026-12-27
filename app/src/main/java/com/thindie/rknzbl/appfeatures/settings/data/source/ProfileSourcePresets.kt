@@ -28,7 +28,6 @@ object ProfileSourcePresets {
       ProfileSourcePreset(BLACK_VLESS_RUS_MOBILE, SourcePolicy.Blacklist),
       ProfileSourcePreset(WHITE_CIDR_RU_ALL, SourcePolicy.Whitelist),
       ProfileSourcePreset(WHITE_REALITY_RUS_MOBILE, SourcePolicy.Whitelist),
-      ProfileSourcePreset(WHITE_REALITY_RUS_MOBILE_2, SourcePolicy.Whitelist),
       ProfileSourcePreset(WHITE_CIDR_RU_CHECKED, SourcePolicy.Whitelist),
     )
 
@@ -51,8 +50,6 @@ object ProfileSourcePresets {
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/WHITE-CIDR-RU-all.txt"
   const val WHITE_REALITY_RUS_MOBILE =
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile.txt"
-  const val WHITE_REALITY_RUS_MOBILE_2 =
-    "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile-2.txt"
   const val WHITE_CIDR_RU_CHECKED =
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/WHITE-CIDR-RU-checked.txt"
 }

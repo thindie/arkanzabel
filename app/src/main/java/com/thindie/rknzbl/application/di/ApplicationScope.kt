@@ -16,6 +16,7 @@ import com.thindie.rknzbl.appfeatures.profiles.di.ProfilesFlowModule
 import com.thindie.rknzbl.appfeatures.settings.SettingsFlow
 import com.thindie.rknzbl.appfeatures.settings.data.PerAppProxyRepositoryImpl
 import com.thindie.rknzbl.appfeatures.settings.data.SettingsRepositoryImpl
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.thindie.rknzbl.appfeatures.settings.di.SettingsFlowModule
 import com.thindie.rknzbl.appfeatures.settings.domain.PerAppProxyRepository
 import com.thindie.rknzbl.application.Application
@@ -25,7 +26,6 @@ import com.thindie.rknzbl.appversion.AppVersionResolver
 import com.thindie.rknzbl.appversion.AppVersionResolverImpl
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
 import com.thindie.rknzbl.domain.SettingsRepository
-import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.runtime.KeyValueStorage
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -50,52 +50,32 @@ class ApplicationScope private constructor(application: Application) {
   val globalJobManager = GlobalJobManager(coroutineScope)
   val vpnStateTracker: VpnServiceGateway = V2RayVpnServiceGateway.instance(application)
 
-  // WebDAV endpoint for remote (non-local) profile storage; null when not configured.
-  private val webDavConfig: WebDavConfig? = KeyValueStorage.decodeWebDavConfig()
-
   private val profileHttpGateway: ProfileHttpGateway by lazy {
     ProfileHttpGatewayImpl(
-      webDavUrlDefault = WEBDAV_DEFAULT_BASE_URL,
-      userNameDefault = WEBDAV_DEFAULT_USERNAME.orEmpty(),
-      passwordDefault = WEBDAV_DEFAULT_PASSWORD.orEmpty(),
       ipcMainBroadcastReceiver = application.mainBroadcastReceiver,
     )
-      .also {
-        if (webDavConfig != null) {
-          it.updateWebDav(
-            webDavConfig.baseUrl,
-            webDavConfig.username.orEmpty(),
-            webDavConfig.password.orEmpty(),
-          )
-        } else {
-          it.updateWebDav(
-            WEBDAV_DEFAULT_BASE_URL,
-            WEBDAV_DEFAULT_USERNAME.orEmpty(),
-            WEBDAV_DEFAULT_PASSWORD.orEmpty(),
-          )
-        }
-      }
   }
 
   private val appVersionResolver: AppVersionResolver =
     AppVersionResolverImpl(
       gateway = profileHttpGateway,
-      versionUrl = BuildConfig.WEBDAV_VERSION_TXT_URL,
       localVersion = AppVersion.parse(BuildConfig.VERSION_NAME) ?: AppVersion(0),
       storage = KeyValueStorage,
     ).also { it.start(coroutineScope) }
+
+  private val mirrorResolver = SourceMirrorResolver()
 
   val connectionProfileRepository: ConnectionProfileRepository =
     ConnectionProfileRepositoryImpl(
       storage = KeyValueStorage,
       httpGateway = profileHttpGateway,
       vpnGateway = vpnStateTracker,
+      mirrorResolver = mirrorResolver,
     )
 
   val settingsRepository: SettingsRepository =
     SettingsRepositoryImpl(
       storage = KeyValueStorage,
-      profileHttpGateway = profileHttpGateway,
     )
 
   private val updateLocaleFn: (String) -> Unit = { code ->
@@ -144,10 +124,6 @@ class ApplicationScope private constructor(application: Application) {
   }
 
   companion object {
-    private val WEBDAV_DEFAULT_BASE_URL: String = BuildConfig.WEBDAV_DEFAULT_BASE_URL
-    private val WEBDAV_DEFAULT_USERNAME: String? = BuildConfig.WEBDAV_DEFAULT_USERNAME.takeIf { it.isNotBlank() }
-    private val WEBDAV_DEFAULT_PASSWORD: String? = BuildConfig.WEBDAV_DEFAULT_PASSWORD.takeIf { it.isNotBlank() }
-
     fun configure(application: Application): ApplicationScope {
       return ApplicationScope(application)
     }

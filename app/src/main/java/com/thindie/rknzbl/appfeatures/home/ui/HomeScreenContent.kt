@@ -11,11 +11,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,8 +38,10 @@ import com.thindie.engine.uikit.AppScreen
 import com.thindie.engine.uikit.AppTheme
 import com.thindie.engine.uikit.CircularProgress
 import com.thindie.engine.uikit.VSpacer
+import com.thindie.engine.uikit.WSpacer
 import com.thindie.engine.uikit.surface
 import com.thindie.rknzbl.R
+import com.thindie.rknzbl.domain.RebalanceState
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.enums.Protocol
 
@@ -70,30 +75,10 @@ internal fun HomeScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
           NebulaBackground(modifier = Modifier.fillMaxSize())
         }
 
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-          if (state.connectedProfile != null) {
-            Text(
-              text = stringResource(R.string.home_connected),
-              style = AppTheme.typography.labelMedium,
-              color = AppTheme.colors.successPrimary,
-            )
-            Text(
-              text = state.connectedProfile.remarks.ifEmpty { "${state.connectedProfile.server}:${state.connectedProfile.serverPort}" },
-              style = AppTheme.typography.bodySmall,
-              color = AppTheme.colors.contentSecondary,
-            )
-          }
-
-          ConnectButton(
-            state = state,
-            onClick = {
-              scope.send(ScreenCommand.ToggleConnect)
-            },
-          )
-        }
+        HomeContent(
+          state = state,
+          onConnect = { scope.send(ScreenCommand.ToggleConnect) },
+        )
 
         AnimatedVisibility(
           modifier =
@@ -148,6 +133,42 @@ internal fun HomeScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
         }
       }
     }
+  }
+}
+
+@Composable
+private fun HomeContent(
+  state: ScreenState,
+  onConnect: () -> Unit,
+) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    VSpacer(24.dp)
+    AnimatedVisibility(
+      modifier = Modifier.padding(horizontal = 16.dp),
+      visible = state.rebalanceState !is RebalanceState.NotLaunched,
+      enter = fadeIn(animationSpec = tween(300)),
+      exit = fadeOut(animationSpec = tween(200)),
+    ) {
+      RebalanceBanner(state = state.rebalanceState)
+    }
+    WSpacer()
+    if (state.connectedProfile != null) {
+      Text(
+        text = stringResource(R.string.home_connected),
+        style = AppTheme.typography.labelMedium,
+        color = AppTheme.colors.successPrimary,
+      )
+      Text(
+        text = state.connectedProfile.remarks.ifEmpty { "${state.connectedProfile.server}:${state.connectedProfile.serverPort}" },
+        style = AppTheme.typography.bodySmall,
+        color = AppTheme.colors.contentSecondary,
+      )
+    }
+    ConnectButton(state = state, onClick = onConnect)
+    WSpacer()
   }
 }
 
@@ -218,6 +239,155 @@ internal fun ConnectButton(
           color = borderColor,
         )
       }
+    }
+  }
+}
+
+@Composable
+private fun RebalanceBanner(state: RebalanceState) {
+  val backgroundColor =
+    when (state) {
+      is RebalanceState.Running -> AppTheme.colors.accentPrimary.copy(alpha = 0.12f)
+      is RebalanceState.Switched -> AppTheme.colors.successPrimary.copy(alpha = 0.12f)
+      is RebalanceState.Error -> AppTheme.colors.errorPrimary.copy(alpha = 0.12f)
+      else -> AppTheme.colors.backgroundSecondary
+    }
+  val textColor =
+    when (state) {
+      is RebalanceState.Running -> AppTheme.colors.accentPrimary
+      is RebalanceState.Switched -> AppTheme.colors.successPrimary
+      is RebalanceState.Error -> AppTheme.colors.errorPrimary
+      else -> AppTheme.colors.contentSecondary
+    }
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .surface(
+          shape = RoundedCornerShape(16.dp),
+          backgroundColor = backgroundColor,
+          shadowElevation = 0f,
+          onClick = null,
+        )
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    if (state is RebalanceState.Running) {
+      CircularProgress(modifier = Modifier.size(20.dp), color = textColor)
+    }
+    Text(
+      text =
+        when (state) {
+          is RebalanceState.Running -> stringResource(R.string.home_rebalance_running)
+          is RebalanceState.Switched -> stringResource(R.string.home_rebalance_switched)
+          is RebalanceState.KeptCurrent -> stringResource(R.string.home_rebalance_kept)
+          is RebalanceState.NoReachable -> stringResource(R.string.home_rebalance_no_reachable)
+          is RebalanceState.Error -> stringResource(R.string.home_rebalance_error, state.message)
+          is RebalanceState.NotLaunched -> ""
+        },
+      style = AppTheme.typography.bodySmall,
+      color = textColor,
+    )
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RebalanceBannerRunningPreview() {
+  AppTheme {
+    RebalanceBanner(state = RebalanceState.Running)
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RebalanceBannerSwitchedPreview() {
+  AppTheme {
+    RebalanceBanner(state = RebalanceState.Switched)
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RebalanceBannerErrorPreview() {
+  AppTheme {
+    RebalanceBanner(state = RebalanceState.Error(message = "Connection failed"))
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenRebalanceSwitchedPreview() {
+  AppTheme {
+    Box(
+      modifier =
+        Modifier
+          .background(AppTheme.colors.backgroundPrimary)
+          .systemBarsPadding()
+          .fillMaxSize(),
+      contentAlignment = Alignment.Center,
+    ) {
+      HomeContent(
+        state =
+          ScreenState(
+            screenVpnState = ScreenVpnState.Running,
+            connectedProfile = ConnectionProfile(protocol = Protocol.Vmess, subscriptionId = "test", remarks = "Test Server"),
+            rebalanceState = RebalanceState.Switched,
+          ),
+        onConnect = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenRebalanceRunningPreview() {
+  AppTheme {
+    Box(
+      modifier =
+        Modifier
+          .background(AppTheme.colors.backgroundPrimary)
+          .systemBarsPadding()
+          .fillMaxSize(),
+      contentAlignment = Alignment.Center,
+    ) {
+      HomeContent(
+        state =
+          ScreenState(
+            screenVpnState = ScreenVpnState.Running,
+            autoBalancing = true,
+            connectedProfile = ConnectionProfile(protocol = Protocol.Vmess, subscriptionId = "test", remarks = "Test Server"),
+            rebalanceState = RebalanceState.Running,
+          ),
+        onConnect = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenRebalanceErrorPreview() {
+  AppTheme {
+    Box(
+      modifier =
+        Modifier
+          .background(AppTheme.colors.backgroundPrimary)
+          .systemBarsPadding()
+          .fillMaxSize(),
+      contentAlignment = Alignment.Center,
+    ) {
+      HomeContent(
+        state =
+          ScreenState(
+            screenVpnState = ScreenVpnState.Running,
+            connectedProfile = ConnectionProfile(protocol = Protocol.Vmess, subscriptionId = "test", remarks = "Test Server"),
+            rebalanceState = RebalanceState.Error(message = "Connection failed"),
+          ),
+        onConnect = {},
+      )
     }
   }
 }

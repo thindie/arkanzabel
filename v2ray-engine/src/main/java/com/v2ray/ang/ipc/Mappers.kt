@@ -14,7 +14,6 @@ fun handleDaemonEvent(event: DaemonToMain): Intent? {
       is DaemonToMain.StartSuccess -> AppConfig.MSG_STATE_START_SUCCESS
       is DaemonToMain.StartFailure -> AppConfig.MSG_STATE_START_FAILURE
       is DaemonToMain.StopSuccess -> AppConfig.MSG_STATE_STOP_SUCCESS
-      is DaemonToMain.SaveProfile -> AppConfig.MSG_STATE_SAVE_PROFILE
       is DaemonToMain.ProfileMeasured -> AppConfig.MSG_MEASURE_PROFILE_DONE
     }
 
@@ -29,7 +28,6 @@ fun handleDaemonEvent(event: DaemonToMain): Intent? {
         is DaemonToMain.StartFailure -> putExtra(EXTRA_CONTENT, event.message)
         is DaemonToMain.NotRunning -> Unit
         is DaemonToMain.Running -> Unit
-        is DaemonToMain.SaveProfile -> Unit
         is DaemonToMain.StopSuccess -> Unit
         is DaemonToMain.ProfileMeasured -> {
           putProfile(event.profile)
@@ -58,7 +56,6 @@ internal fun Intent.getMainExtra(): FromMainToDaemon? {
     AppConfig.MSG_STATE_START -> getProfile()?.let { FromMainToDaemon.Start(it) }
     AppConfig.MSG_STATE_STOP -> FromMainToDaemon.Stop
     AppConfig.MSG_STATE_RESTART -> FromMainToDaemon.Restart
-    AppConfig.MSG_STATE_SAVE_PROFILE -> FromMainToDaemon.SaveProfile
     AppConfig.MSG_MEASURE_PROFILE ->
       getProfile()?.let { profile ->
         getStringExtra(EXTRA_REQUEST_ID)
@@ -76,7 +73,6 @@ private fun commandToCode(command: FromMainToDaemon): Int =
     is FromMainToDaemon.Start -> AppConfig.MSG_STATE_START
     is FromMainToDaemon.Stop -> AppConfig.MSG_STATE_STOP
     is FromMainToDaemon.Restart -> AppConfig.MSG_STATE_RESTART
-    is FromMainToDaemon.SaveProfile -> AppConfig.MSG_STATE_SAVE_PROFILE
     is FromMainToDaemon.MeasureProfile -> AppConfig.MSG_MEASURE_PROFILE
   }
 
@@ -113,7 +109,6 @@ internal fun Intent.getCoreExtra(): DaemonToMain? {
           ?.let { requestId -> DaemonToMain.ProfileMeasured(profile, requestId) }
       }
 
-    AppConfig.MSG_STATE_SAVE_PROFILE -> DaemonToMain.SaveProfile
     else -> null
   }
 }

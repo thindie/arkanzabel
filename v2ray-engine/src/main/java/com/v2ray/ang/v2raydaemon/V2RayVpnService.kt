@@ -105,7 +105,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
         stopAllService()
         return START_NOT_STICKY
       }
-    NotificationManager.showNotification(profile, true)
+    NotificationManager.showNotification(profile)
     // Second startForegroundService while VPN is up (e.g. new profile): KeyValueStorage already
     // points at the new server, but re-running setup without stopping core first breaks TUN/core.
     // Tear down core + TUN in-process, then rebuild — same safe order as a full stop, without stopSelf.
@@ -305,8 +305,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
    *
    * - If per-app proxy is not enabled, disallow the VPN service's own package.
    * - If no apps are selected, disallow the VPN service's own package.
-   * - If bypass mode is enabled, disallow all selected apps (including self).
-   * - If proxy mode is enabled, only allow the selected apps (excluding self).
+   * - Otherwise only allow the selected apps (excluding self).
    *
    * @param builder The VPN Builder to configure.
    */
@@ -327,19 +326,11 @@ class V2RayVpnService : VpnService(), ServiceControl {
       return
     }
 
-    val bypassApps = KeyValueStorage.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
-    // Handle the VPN service's own package according to the mode
-    if (bypassApps) apps.add(selfPackageName) else apps.remove(selfPackageName)
+    apps.remove(selfPackageName)
 
     apps.forEach {
       try {
-        if (bypassApps) {
-          // In bypass mode, disallow the selected apps
-          builder.addDisallowedApplication(it)
-        } else {
-          // In proxy mode, only allow the selected apps
-          builder.addAllowedApplication(it)
-        }
+        builder.addAllowedApplication(it)
       } catch (e: PackageManager.NameNotFoundException) {
         Log.e({ "Failed to configure app in VPN: ${e.localizedMessage}" }, AppConfig.TAG, e)
       }

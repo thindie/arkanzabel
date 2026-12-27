@@ -3,17 +3,14 @@ package com.thindie.rknzbl.application.work
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.thindie.engine.core.WorkState
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.runtime.KeyValueStorage
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.cancellation.CancellationException
 
-/**
- * Periodic profile auto-balance. While a VPN session is active and the user enabled the setting,
- * re-measures the source profiles and hot-switches the tunnel to a materially faster one
- * (hysteresis lives in the repository). The sweep runs as a [GlobalJobManager] job under
- * [GlobalJobManager.BALANCE_KEY] so it participates in the app-wide job dedup and the Home screen
- * can gate its traffic controls on the same key; the worker just joins the job and exits.
- */
 class ProfileBalanceWorker(
   appContext: Context,
   params: WorkerParameters,
@@ -26,6 +23,10 @@ class ProfileBalanceWorker(
     }
 
     if (!KeyValueStorage.isVpnSessionActive()) {
+      return Result.success()
+    }
+
+    if (repository.vpnState.first() !is WorkState.Running) {
       return Result.success()
     }
 
@@ -46,17 +47,26 @@ class ProfileBalanceWorker(
         GlobalJobManager.PING_KEY,
         GlobalJobManager.FETCH_KEY,
         GlobalJobManager.FETCH_KEY_HOME,
+        GlobalJobManager.BALANCE_KEY,
       )
     if (interactiveKeys.any { globalJobManager.isRunningSync(it) }) {
       return Result.success()
     }
 
+    val failed = AtomicBoolean(false)
     val job =
       globalJobManager.launchGlobal(GlobalJobManager.BALANCE_KEY) {
-        repository.fetch(false)
-        repository.rebalance()
+        try {
+          repository.fetch(false)
+          repository.rebalance()
+        } catch (cancellation: CancellationException) {
+          throw cancellation
+        } catch (e: Exception) {
+          failed.set(true)
+          repository.reportRebalanceFailure(e.message ?: "Auto-balance failed")
+        }
       } ?: return Result.success()
     job.join()
-    return Result.success()
+    return if (failed.get()) Result.retry() else Result.success()
   }
 }

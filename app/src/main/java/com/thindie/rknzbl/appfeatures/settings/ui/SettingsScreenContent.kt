@@ -54,7 +54,6 @@ import com.thindie.engine.uikit.VSpacer
 import com.thindie.rknzbl.R
 import com.thindie.rknzbl.appfeatures.settings.data.theme.toStorageString
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.runtime.KeyValueStorage
 
 @Composable
@@ -106,16 +105,6 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
         selected = state.customSourceUrl != null,
         onClick = { scope.send(ScreenCommand.ToggleCustomSource) },
       )
-
-      if (state.isLocalSave != true) {
-        VSpacer(8.dp)
-        SourceSelectorRow(
-          label = stringResource(R.string.settings_webdav_title),
-          subtitle = webDavDisplayName(state.webDavConfig, state.webDavUseDefaults),
-          selected = state.webDavConfig != null,
-          onClick = { scope.send(ScreenCommand.OpenWebdav) },
-        )
-      }
 
       VSpacer(8.dp)
       SourceSelectorRow(
@@ -182,13 +171,6 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
       VSpacer(16.dp)
 
       ToggleRow(
-        label = stringResource(R.string.home_select_autosave_title),
-        subtitle = stringResource(R.string.home_select_autosave_subtitle),
-        checked = state.autosaveEnabled ?: true,
-        onCheckedChange = { scope.send(ScreenCommand.ToggleAutosave) },
-      )
-
-      ToggleRow(
         label = stringResource(R.string.home_select_autobalance_title),
         subtitle = stringResource(R.string.home_select_autobalance_subtitle),
         checked = state.autoBalanceEnabled ?: false,
@@ -224,13 +206,6 @@ internal fun SettingsScreenContent(scope: ScreenScope<ScreenState, ScreenCommand
           onCheckedChange = { scope.send(ScreenCommand.ToggleAutoBalanceSourceFallback) },
         )
       }
-
-      ToggleRow(
-        label = stringResource(R.string.settings_local_storage_title),
-        subtitle = stringResource(R.string.settings_local_storage_subtitle),
-        checked = state.isLocalSave ?: false,
-        onCheckedChange = { scope.send(ScreenCommand.ToggleLocalStorage) },
-      )
 
       ToggleRow(
         label = stringResource(R.string.settings_speed_notification_title),
@@ -739,7 +714,7 @@ private fun FaqPortalRowPreview() {
   AppTheme {
     FaqPortalRow(
       label = "FAQ",
-      subtitle = "WebDAV, per-app proxy, notification legend and logs",
+      subtitle = "Per-app proxy, notification legend, logs and updates",
       onClick = {},
     )
   }
@@ -787,18 +762,6 @@ private fun SourceSelectorRow(
 }
 
 @Composable
-private fun webDavDisplayName(
-  config: WebDavConfig?,
-  useDefaults: Boolean,
-): String {
-  if (useDefaults || config == null || config.baseUrl.isBlank()) {
-    return stringResource(R.string.settings_webdav_subtitle_off)
-  }
-  val url = config.baseUrl
-  return if (url.length > 40) url.take(37) + "..." else url
-}
-
-@Composable
 private fun sourceDisplayName(url: String?): String {
   val ctx = LocalContext.current
   if (url == null) return stringResource(R.string.settings_custom_source_subtitle_off)
@@ -813,8 +776,6 @@ private fun sourceDisplayName(url: String?): String {
       stringResource(R.string.source_white_cidr_title) + " (" + stringResource(R.string.source_subtitle_all_configs) + ")"
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile.txt" ->
       stringResource(R.string.source_white_cidr_title) + " (" + stringResource(R.string.source_subtitle_top150_phone_1) + ")"
-    "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile-2.txt" ->
-      stringResource(R.string.source_white_cidr_title) + " (" + stringResource(R.string.source_subtitle_top150_phone_2) + ")"
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/WHITE-CIDR-RU-checked.txt" ->
       stringResource(R.string.source_white_cidr_title) + " (" + stringResource(R.string.source_subtitle_ru_services) + ")"
     else -> {

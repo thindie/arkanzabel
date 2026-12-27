@@ -14,7 +14,6 @@ import androidx.lifecycle.lifecycleScope
 import com.thindie.rknzbl.appfeatures.home.AppContent
 import com.thindie.rknzbl.appfeatures.home.HomeFlow
 import com.thindie.rknzbl.appfeatures.intro.IntroFlow
-import com.thindie.rknzbl.appfeatures.logs.LogsFlow
 import com.thindie.rknzbl.appfeatures.profiles.ProfilesFlow
 import com.thindie.rknzbl.appfeatures.settings.SettingsFlow
 import com.thindie.rknzbl.application.Application
@@ -48,8 +47,6 @@ class MainActivity : ComponentActivity() {
           app.applicationScope.inject(this)
           onFinishBuilder { router.pop() }
         }
-      val logsFlow = LogsFlow(router, app)
-
       IntroFlow(
         router,
         hasPushPermission = hasPermission,
@@ -63,7 +60,6 @@ class MainActivity : ComponentActivity() {
         onHomeClick = { homeFlow.switch() },
         onProfilesClick = { profilesFlow.switch() },
         onSettingsClick = { settingsFlow.switch() },
-        onLogsClick = { logsFlow.switch() },
       )
     }
   }

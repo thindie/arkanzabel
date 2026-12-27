@@ -4,7 +4,10 @@ import com.thindie.engine.core.Cache
 import com.thindie.engine.core.Log
 import com.thindie.engine.core.WorkState
 import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceKind
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.thindie.rknzbl.domain.ConnectionProfileRepository
+import com.thindie.rknzbl.domain.RebalanceState
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.AntiDpiStrategy
@@ -18,11 +21,10 @@ import com.v2ray.ang.runtime.ProfileUriParser
 import com.v2ray.ang.util.JsonUtil
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -39,10 +41,9 @@ class ConnectionProfileRepositoryImpl(
   private val storage: KeyValueStorage,
   private val httpGateway: ProfileHttpGateway,
   private val vpnGateway: VpnServiceGateway,
+  private val mirrorResolver: SourceMirrorResolver,
   private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) : ConnectionProfileRepository {
-  private val isLocalSave get() = storage.isLocalSaveEnabled()
-  private val localStorageKey get() = if (isLocalSave) "prefs_stored" else "webdav_stored"
   private val cacheLock: Any = Any()
   private val profilesInMemoryCache = mutableMapOf<String, Cache<List<ConnectionProfile>?>>()
 
@@ -76,27 +77,15 @@ class ConnectionProfileRepositoryImpl(
     cacheVersion.update { it + 1 }
   }
 
-  private fun invalidateStoredInternal() = invalidateInternal(localStorageKey)
-
-  private fun storageCacheInternal(): List<ConnectionProfile>? = cacheValueSyncInternal(localStorageKey)
-
-  private fun setStorageCacheInternal(profiles: List<ConnectionProfile>) {
-    setCacheInternal(localStorageKey, profiles)
-  }
-
-  private fun refreshStoredCacheInternal(body: String) {
-    invalidateStoredInternal()
-    setStorageCacheInternal(parseAndDeduplicate(body, STORED_PROFILES_SEPARATOR))
-  }
-
-  private val autoSavedEvents =
-    MutableSharedFlow<String>(
-      replay = 0,
-      extraBufferCapacity = 3,
-      onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-
   private val activeProfileCache = Cache<ConnectionProfile?>(null)
+
+  private val rebalanceStateInternal = MutableStateFlow<RebalanceState>(RebalanceState.NotLaunched)
+
+  override val rebalanceState: StateFlow<RebalanceState> = rebalanceStateInternal
+
+  override fun reportRebalanceFailure(message: String) {
+    rebalanceStateInternal.value = RebalanceState.Error(message)
+  }
 
   // Emits null while the VPN service reports an error, so a failed start does not look connected.
   override val connected: Flow<ConnectionProfile?> =
@@ -232,14 +221,12 @@ class ConnectionProfileRepositoryImpl(
   }
 
   /**
-   * Writes the swept strategy into every JSON copy of [profile] that survives the sweep: first the
-   * in-memory copy of the source list, then the stored profiles body. The in-memory copy decides
-   * the next connection in this session, so it must survive even when the storage side of the write
-   * is a remote endpoint that cannot be reached. Both ride the same
+   * Writes the swept strategy into the in-memory copy of the source list. The in-memory copy decides
+   * the next connection in this session. It rides the same
    * [ConnectionProfile.antiDpiStrategyId] field the daemon resolves at config-build time, so no
    * extra storage key is needed for the decision to reach the next connection.
    */
-  private suspend fun stampSweptStrategy(
+  private fun stampSweptStrategy(
     profile: ConnectionProfile,
     strategyId: String,
   ) {
@@ -253,36 +240,14 @@ class ConnectionProfileRepositoryImpl(
         },
       )
     }
-    updateStoredProfile(profile, profile.copy(antiDpiStrategyId = strategyId, delay = null))
-  }
-
-  /**
-   * Replaces the stored copy of [profile], matched by [ConnectionProfile.subscriptionId] the same
-   * way save and delete already match profiles, with [updated], then refreshes the derived caches.
-   * A no-op when the profile is not stored, e.g. a source profile the user never saved.
-   */
-  private suspend fun updateStoredProfile(
-    profile: ConnectionProfile,
-    updated: ConnectionProfile,
-  ) {
-    val currentBody =
-      if (isLocalSave) storage.getLocalProfiles().orEmpty() else httpGateway.readWebDav()
-    val profiles = parseAndDeduplicate(currentBody, STORED_PROFILES_SEPARATOR)
-    if (profiles.none { it.subscriptionId == profile.subscriptionId }) return
-    val updatedBody =
-      profiles.joinToString(separator = STORED_PROFILES_SEPARATOR) {
-        if (it.subscriptionId == profile.subscriptionId) JsonUtil.toJson(updated) else JsonUtil.toJson(it)
-      }
-    if (isLocalSave) {
-      storage.setLocalProfiles(updatedBody)
-    } else {
-      httpGateway.writeWebDav(updatedBody)
-    }
-    refreshStoredCacheInternal(updatedBody)
   }
 
   override suspend fun rebalance(): Boolean {
-    val active = activeProfileCache.value.value ?: activeProfileInternal() ?: return false
+    if (!vpnGateway.isRunning()) return false
+    val active =
+      activeProfileCache.value.value ?: activeProfileInternal() ?: storage.getLastConnectionProfile()
+        ?: return false
+    rebalanceStateInternal.value = RebalanceState.Running
     val measured = pingInternal()
     val current =
       measured.firstOrNull { it.subscriptionId == active.subscriptionId }
@@ -294,18 +259,30 @@ class ConnectionProfileRepositoryImpl(
         .filter { it.delay?.let { d -> d > 0 } == true && it.subscriptionId != active.subscriptionId }
         .minByOrNull { it.delay ?: Long.MAX_VALUE }
     if (best != null) {
-      val bestDelay = best.delay ?: return false
-      if (!shouldRebalance(currentDelay, bestDelay)) return false
+      val bestDelay =
+        best.delay ?: run {
+          rebalanceStateInternal.value = RebalanceState.KeptCurrent
+          return false
+        }
+      if (!shouldRebalance(currentDelay, bestDelay)) {
+        rebalanceStateInternal.value = RebalanceState.KeptCurrent
+        return false
+      }
       Log.i(
         { "Auto-balance: switching, current delay=$currentDelay, best delay=$bestDelay" },
         LOG_TAG,
       )
       connect(best)
+      rebalanceStateInternal.value = RebalanceState.Switched
       return true
     }
-    // The active source holds no reachable server anymore: if the active profile is dead too,
-    // probe sibling built-in sources of the same routing policy.
-    return fallbackToLiveSource(currentDelay)
+    if (fallbackToLiveSource(currentDelay)) {
+      rebalanceStateInternal.value = RebalanceState.Switched
+      return true
+    }
+    rebalanceStateInternal.value =
+      if (currentDelay > 0L) RebalanceState.KeptCurrent else RebalanceState.NoReachable
+    return false
   }
 
   /**
@@ -425,7 +402,7 @@ class ConnectionProfileRepositoryImpl(
     // This handles the case where the activity was killed but the process survived
     // due to the background VPN service, so reopening the app shows the correct state.
     if (vpnGateway.isRunning()) {
-      val restored = activeProfileInternal()
+      val restored = activeProfileInternal() ?: storage.getLastConnectionProfile()
       if (restored != null) {
         activeProfileCache.set(restored)
       }
@@ -435,84 +412,6 @@ class ConnectionProfileRepositoryImpl(
   // Profiles received from remote sources: view of the active source URL's cache entry.
   override val received: Flow<List<ConnectionProfile>?> =
     cacheVersion.map { storage.getCustomSourceUrl()?.let { url -> cacheValueSyncInternal(url) } }
-
-  // Stored (saved) profiles: view of the local-storage key's cache entry.
-  override val stored: Flow<List<ConnectionProfile>?> =
-    cacheVersion.map { storageCacheInternal() }
-
-  override suspend fun read(): List<ConnectionProfile> {
-    val cached = storageCacheInternal()
-    if (cached != null) return cached
-
-    // Stored profiles live in local prefs or on WebDAV depending on the active storage mode.
-    val body =
-      if (isLocalSave) {
-        storage.getLocalProfiles().orEmpty()
-      } else {
-        httpGateway.readWebDav()
-      }
-    Log.d({ "Read stored: body length=${body.length}" }, LOG_TAG)
-    val profiles = parseAndDeduplicate(body, STORED_PROFILES_SEPARATOR)
-    Log.d({ "Read stored: parsed ${profiles.size} profiles" }, LOG_TAG)
-    setStorageCacheInternal(profiles)
-    return profiles
-  }
-
-  override suspend fun save(guid: String): Boolean {
-    if (guid.isBlank()) return false
-    val profilePretty = storage.decodeServerConfig(guid)
-    if (profilePretty == null) {
-      Log.w({ "Save Profile: failure, decodeServerConfig" }, LOG_TAG)
-      return false
-    }
-    if (isLocalSave) {
-      val currentBody = storage.getLocalProfiles().orEmpty()
-      val isSaved =
-        if (currentBody.isEmpty()) {
-          false
-        } else {
-          isSavedInternal(
-            connectionProfile = profilePretty,
-            currentBody = currentBody,
-          )
-        }
-      if (isSaved) return false
-      val profileJson = JsonUtil.toJson(profilePretty)
-      val updatedBody = currentBody + STORED_PROFILES_SEPARATOR + profileJson
-      storage.setLocalProfiles(updatedBody)
-      Log.i({ "Save Profile [LOCAL]: success" }, LOG_TAG)
-      refreshStoredCacheInternal(updatedBody)
-      return true
-    } else {
-      val currentBody = httpGateway.readWebDav()
-      val isSaved = isSavedInternal(profilePretty, currentBody)
-      if (isSaved) return false
-      val profileJson = JsonUtil.toJson(profilePretty)
-      val updatedBody = currentBody + STORED_PROFILES_SEPARATOR + profileJson
-      httpGateway.writeWebDav(updatedBody)
-      Log.i({ "Save Profile: success" }, LOG_TAG)
-      refreshStoredCacheInternal(updatedBody)
-      return true
-    }
-  }
-
-  override suspend fun delete(profile: ConnectionProfile) {
-    if (!isLocalSave) {
-      val profileJson = JsonUtil.toJson(profile)
-      val currentBody = httpGateway.readWebDav()
-      val filteredBody = currentBody.replace(oldValue = profileJson, "")
-      val fallbackBody = filteredBody.replace(oldValue = STORED_PROFILES_SEPARATOR + STORED_PROFILES_SEPARATOR, STORED_PROFILES_SEPARATOR)
-      httpGateway.writeWebDav(fallbackBody)
-      refreshStoredCacheInternal(fallbackBody)
-    } else {
-      val profileJson = JsonUtil.toJson(profile)
-      val currentBody = storage.getLocalProfiles().orEmpty()
-      val filteredBody = currentBody.replace(oldValue = profileJson, "")
-      val fallbackBody = filteredBody.replace(oldValue = STORED_PROFILES_SEPARATOR + STORED_PROFILES_SEPARATOR, STORED_PROFILES_SEPARATOR)
-      storage.setLocalProfiles(fallbackBody)
-      refreshStoredCacheInternal(fallbackBody)
-    }
-  }
 
   override fun invalidateCaches() {
     invalidateCacheInternal()
@@ -549,35 +448,11 @@ class ConnectionProfileRepositoryImpl(
     }
   }
 
-  private fun isSavedInternal(
-    connectionProfile: ConnectionProfile,
-    currentBody: String,
-  ): Boolean {
-    val id = connectionProfile.subscriptionId
-    Log.v({ "Save Profile: check for $id" }, LOG_TAG)
-    if (id in currentBody) {
-      Log.d({ "Save Profile: already saved" }, LOG_TAG)
-      return true
-    }
-    return false
-  }
-
   private fun activeProfileInternal(): ConnectionProfile? {
     val guid = storage.getSelectServer() ?: return null
     val profilePretty = storage.decodeServerConfig(guid)
     return profilePretty
   }
-
-  override suspend fun saveAuto(guid: String) {
-    KeyValueStorage.setLastAutoSaveProfilesJson(guid)
-    autoSavedEvents.tryEmit(guid)
-  }
-
-  override fun invalidateStoredCache() {
-    invalidateStoredInternal()
-  }
-
-  override fun isLocalStorage(): Boolean = storage.isLocalSaveEnabled()
 
   private suspend fun fetchFromSource(url: String): List<ConnectionProfile> {
     val cached = cacheValueSyncInternal(url)
@@ -586,12 +461,30 @@ class ConnectionProfileRepositoryImpl(
       return cached
     }
 
-    Log.d({ "Read from source: fetching from network" }, LOG_TAG)
-    val body = httpGateway.fetchSource(url)
-    val profiles = parseAndDeduplicate(body, FETCH_PROFILES_SEPARATOR)
-    Log.d({ "Read from source: parsed ${profiles.size} profiles" }, LOG_TAG)
-    setCacheInternal(url, profiles)
-    return requireNotNull(cacheValueSyncInternal(url))
+    val kind = SourceKind.kindOf(url)
+    val mirrors = kind?.let { mirrorResolver.mirrorsFor(it, url) } ?: listOf(url)
+    val startIndex = kind?.let { mirrorResolver.startIndex(it) } ?: 0
+    var lastError: AppError? = null
+    for (index in startIndex until mirrors.size) {
+      try {
+        Log.d({ "Read from source: fetching from network ${mirrors[index]}" }, LOG_TAG)
+        val profiles = parseAndDeduplicate(httpGateway.fetchSource(mirrors[index]), FETCH_PROFILES_SEPARATOR)
+        Log.d({ "Read from source: parsed ${profiles.size} profiles" }, LOG_TAG)
+        if (profiles.isNotEmpty()) {
+          kind?.let { mirrorResolver.remember(it, index) }
+          setCacheInternal(url, profiles)
+          return requireNotNull(cacheValueSyncInternal(url))
+        }
+        kind?.let { mirrorResolver.remember(it, index + 1) }
+      } catch (e: AppError) {
+        lastError = e
+        kind?.let { mirrorResolver.remember(it, index + 1) }
+      }
+    }
+    kind?.let { mirrorResolver.reset(it) }
+    if (lastError != null) throw lastError
+    setCacheInternal(url, emptyList())
+    return emptyList()
   }
 
   private fun invalidateCacheInternal() {
@@ -614,7 +507,6 @@ private fun parseRemote(
     .filter { it.isNotEmpty() }
 }
 
-private const val STORED_PROFILES_SEPARATOR = "########"
 private const val FETCH_PROFILES_SEPARATOR = "\n"
 
 internal fun shouldRebalance(

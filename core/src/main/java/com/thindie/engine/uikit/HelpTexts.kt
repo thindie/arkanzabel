@@ -37,7 +37,7 @@ fun HelpParagraph(text: String) {
 @Composable
 private fun HelpParagraphPreview() {
   AppTheme {
-    HelpParagraph("By default, Arkanzabel syncs your connection profiles over WebDAV.")
+    HelpParagraph("Profiles are stored only on this device.")
   }
 }
 
@@ -55,6 +55,6 @@ fun HelpSecondaryText(text: String) {
 @Composable
 private fun HelpSecondaryTextPreview() {
   AppTheme {
-    HelpSecondaryText("Remote: Profiles -> WebDAV server -> shared pool")
+    HelpSecondaryText("Local: Profiles -> this device only")
   }
 }

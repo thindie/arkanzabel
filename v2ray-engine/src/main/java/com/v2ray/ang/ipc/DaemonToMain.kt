@@ -17,6 +17,4 @@ sealed interface DaemonToMain {
     val profile: ConnectionProfile,
     val requestId: String,
   ) : DaemonToMain
-
-  data object SaveProfile : DaemonToMain
 }

@@ -28,29 +28,22 @@ object AppConfig {
   /** Directory names used in the app's file system. */
   const val DIR_ASSETS = "assets"
 
-  const val WEBDAV_BACKUP_DIR = "backups"
-  const val WEBDAV_BACKUP_FILE_NAME = "backup_ng.zip"
-
   /** Legacy configuration keys. */
   const val ANG_CONFIG = "ang_config"
 
   /** Keys for [com.v2ray.ang.runtime.KeyValueStorage] (MMKV). */
 
-  const val PREF_FORCE_PROFILE_MEASUREMENT: String = "pref_force_profile_measurement"
   const val PREF_SNIFFING_ENABLED = "pref_sniffing_enabled"
   const val PREF_ROUTE_ONLY_ENABLED = "pref_route_only_enabled"
   const val PREF_PER_APP_PROXY = "pref_per_app_proxy"
   const val PREF_PER_APP_PROXY_SET = "pref_per_app_proxy_set"
-  const val PREF_BYPASS_APPS = "pref_bypass_apps"
   const val PREF_LOCAL_DNS_ENABLED = "pref_local_dns_enabled"
   const val PREF_FAKE_DNS_ENABLED = "pref_fake_dns_enabled"
   const val PREF_APPEND_HTTP_PROXY = "pref_append_http_proxy"
-  const val PREF_LOCAL_DNS_PORT = "pref_local_dns_port"
   const val PREF_VPN_DNS = "pref_vpn_dns"
   const val PREF_VPN_BYPASS_LAN = "pref_vpn_bypass_lan"
   const val PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX = "pref_vpn_interface_address_config_index"
   const val PREF_VPN_MTU = "pref_vpn_mtu"
-  const val PREF_ROUTING_DOMAIN_STRATEGY = "pref_routing_domain_strategy"
   const val PREF_ROUTING_RULESET = "pref_routing_ruleset"
   const val PREF_MUX_ENABLED = "pref_mux_enabled"
   const val PREF_MUX_CONCURRENCY = "pref_mux_concurrency"
@@ -86,20 +79,9 @@ object AppConfig {
   const val SUBSCRIPTION_DEFAULT_UPDATE_INTERVAL = "1440" // Default is 24 hours
   const val SUBSCRIPTION_UPDATE_TASK_NAME = "subscription_updater"
 
-  /** Auto-save active VPN session profile to remote after N hours (settings string, default [AUTO_SAVE_ACTIVE_PROFILE_DEFAULT_HOURS]). */
-  const val PREF_AUTO_SAVE_ACTIVE_PROFILE_HOURS = "pref_auto_save_active_profile_hours"
-  const val AUTO_SAVE_ACTIVE_PROFILE_DEFAULT_HOURS = "1"
-
-  /** "1" / "0" in settings MMKV; default applied in [com.v2ray.ang.runtime.SettingsManager.ensureDefaultSettings]. */
-  const val PREF_AUTO_SAVE_ACTIVE_PROFILE_ENABLED = "pref_auto_save_active_profile_enabled"
-
   /** Main MMKV: VPN core session (daemon ↔ app process). */
   const val PREF_VPN_SESSION_ACTIVE = "pref_vpn_session_active"
   const val PREF_VPN_SESSION_START_EPOCH_MS = "pref_vpn_session_start_epoch_ms"
-  const val PREF_VPN_SESSION_GUID = "pref_vpn_session_guid"
-  const val PREF_VPN_SESSION_LAST_AUTO_SAVE_START_MS = "pref_vpn_session_last_auto_save_start_ms"
-
-  const val ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME = "active_profile_auto_save"
 
   const val PREF_AUTO_BALANCE_ENABLED = "pref_auto_balance_enabled"
 
@@ -115,16 +97,8 @@ object AppConfig {
 
   const val AUTO_BALANCE_MIN_SESSION_MS = 300_000L
   const val PREF_SPEED_ENABLED = "pref_speed_enabled"
-  const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"
-  const val PREF_START_SCAN_IMMEDIATE = "pref_start_scan_immediate"
-  const val PREF_DOUBLE_COLUMN_DISPLAY = "pref_double_column_display"
   const val PREF_LANGUAGE = "pref_language"
 
-  /** "start with favourite profiles" flag in settings MMKV — its own key so it is independent of local-save mode. */
-  const val PREF_START_WITH_FAVOURITES = "pref_start_with_favourites"
-
-  const val PREF_WEBDAV_USE_DEFAULTS = "pref_webdav_use_defaults"
-  const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
   const val PREF_PREFER_IPV6 = "pref_prefer_ipv6"
   const val PREF_PROXY_SHARING = "pref_proxy_sharing_enabled"
   const val PREF_ALLOW_INSECURE = "pref_allow_insecure"
@@ -134,18 +108,11 @@ object AppConfig {
   const val PREF_DNS_HOSTS = "pref_dns_hosts"
   const val PREF_DNS_REFRESH_INTERVAL = "pref_dns_refresh_interval"
   const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
-  const val PREF_IP_API_URL = "pref_ip_api_url"
   const val PREF_LOGLEVEL = "pref_core_loglevel"
   const val PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD = "pref_outbound_domain_resolve_method"
-  const val PREF_MODE = "pref_mode"
-  const val PREF_IS_BOOTED = "pref_is_booted"
-  const val PREF_CHECK_UPDATE_PRE_RELEASE = "pref_check_update_pre_release"
-  const val PREF_GEO_FILES_SOURCES = "pref_geo_files_sources"
   const val PREF_USE_HEV_TUNNEL = "pref_use_hev_tunnel_v2"
   const val PREF_HEV_TUNNEL_LOGLEVEL = "pref_hev_tunnel_loglevel"
   const val PREF_HEV_TUNNEL_RW_TIMEOUT = "pref_hev_tunnel_rw_timeout_v2"
-  const val PREF_AUTO_REMOVE_INVALID_AFTER_TEST = "pref_auto_remove_invalid_after_test"
-  const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
 
   /** Cache keys. */
   const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
@@ -233,7 +200,6 @@ object AppConfig {
   const val MSG_STATE_STOP = 4
   const val MSG_STATE_STOP_SUCCESS = 41
   const val MSG_STATE_RESTART = 5
-  const val MSG_STATE_SAVE_PROFILE = 55
 
   const val MSG_MEASURE_PROFILE = 62
   const val MSG_MEASURE_PROFILE_DONE = 63
@@ -259,8 +225,6 @@ object AppConfig {
   const val HYSTERIA2 = "hysteria2://"
   const val HY2 = "hy2://"
 
-  /** Give a good name to this, IDK*/
-  const val VPN = "VPN"
   const val VPN_MTU = 1500
 
   /** hev-sock5-tunnel read-write-timeout value */
@@ -300,8 +264,6 @@ object AppConfig {
   /** Key for the global Reality masquerade toggle in settings. */
   const val PREF_REALITY_SHOW_ENABLED = "reality_show_enabled"
 
-  /** Sniffing target protocols setting. See SniffingTarget enum. */
-  const val PREF_SNIFFING_TARGET = "sniffing_target"
   const val DEFAULT_SNIFFING_TARGET = "all"
 
   /** Storage keys for the Sniffing target protocols (see SniffingTarget enum). */
@@ -310,8 +272,6 @@ object AppConfig {
   const val SNIFFING_TARGET_TLS = "tls"
   const val SNIFFING_TARGET_QUIC = "quic"
 
-  /** Sniffing port-range setting. See SniffingPortRange enum. */
-  const val PREF_SNIFFING_PORT_RANGE = "sniffing_port_range"
   const val DEFAULT_SNIFFING_PORT_RANGE = "all"
 
   /** Storage keys for the Sniffing port range (see SniffingPortRange enum). */

@@ -6,12 +6,13 @@ import com.thindie.rknzbl.appfeatures.home.data.ProfileHttpGateway
 import com.thindie.rknzbl.appfeatures.home.data.VpnServiceGateway
 import com.thindie.rknzbl.appfeatures.home.data.shouldRebalance
 import com.thindie.rknzbl.appfeatures.settings.data.source.ProfileSourcePresets
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
+import com.thindie.rknzbl.domain.RebalanceState
 import com.thindie.rknzbl.error.AppError
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.AntiDpiStrategy
 import com.v2ray.ang.dto.AntiDpiStrategyCatalogue
 import com.v2ray.ang.dto.ConnectionProfile
-import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.enums.Protocol
 import com.v2ray.ang.runtime.KeyValueStorage
 import com.v2ray.ang.util.JsonUtil
@@ -22,7 +23,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,14 +51,11 @@ class ConnectionProfileRepositoryImplTest {
     // so side-effecting methods must be stubbed explicitly (they would otherwise hit MMKV).
     mockkObject(KeyValueStorage)
     every { KeyValueStorage.getSelectServer() } returns null
+    every { KeyValueStorage.getLastConnectionProfile() } returns null
     every { KeyValueStorage.decodeServerList() } returns emptyList()
-    every { KeyValueStorage.setLocalProfiles(any()) } just Runs
-    every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
     every { KeyValueStorage.setCustomSourceUrl(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
     every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
-    every { KeyValueStorage.decodeWebDavConfig() } returns null
-    coEvery { httpGateway.writeWebDav(any()) } just Runs
     every { vpnGateway.serviceState } returns serviceState
   }
 
@@ -66,16 +63,15 @@ class ConnectionProfileRepositoryImplTest {
   fun tearDown() = unmockkAll()
 
   private fun createRepository(
-    localSave: Boolean,
     sourceUrl: String? = null,
     antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
   ): ConnectionProfileRepositoryImpl {
-    every { KeyValueStorage.isLocalSaveEnabled() } returns localSave
     every { KeyValueStorage.getCustomSourceUrl() } returns sourceUrl
     return ConnectionProfileRepositoryImpl(
       storage = KeyValueStorage,
       httpGateway = httpGateway,
       vpnGateway = vpnGateway,
+      mirrorResolver = SourceMirrorResolver(),
       antiDpiCatalogue = antiDpiCatalogue,
     )
   }
@@ -91,192 +87,13 @@ class ConnectionProfileRepositoryImplTest {
       server = "srv-$id",
     )
 
-  // read()
-
-  @Test
-  fun `read local save parses stored body and caches it`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      val p1 = profile("a")
-      val p2 = profile("b")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1, p2)
-
-      assertEquals(listOf(p1, p2), repository.read())
-      // Second read is served from the in-memory cache.
-      assertEquals(listOf(p1, p2), repository.read())
-      verify(exactly = 1) { KeyValueStorage.getLocalProfiles() }
-    }
-
-  @Test
-  fun `read local save with empty body returns empty list`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      every { KeyValueStorage.getLocalProfiles() } returns null
-
-      assertTrue(repository.read().isEmpty())
-    }
-
-  @Test
-  fun `read remote falls back to the built-in webdav default when no manual config is set`() =
-    runTest {
-      // Since the built-in defaults landed, a webdav-mode read always reaches the endpoint instead
-      // of short-circuiting when the user stored no config.
-      val repository = createRepository(localSave = false)
-      coEvery { httpGateway.readWebDav() } returns ""
-
-      assertTrue(repository.read().isEmpty())
-      coVerify(exactly = 1) { httpGateway.readWebDav() }
-      coVerify(exactly = 0) { httpGateway.fetchSource(any()) }
-    }
-
-  @Test
-  fun `read remote reads the webdav body and caches it in the stored view`() =
-    runTest {
-      val repository = createRepository(localSave = false)
-      every { KeyValueStorage.decodeWebDavConfig() } returns WebDavConfig(baseUrl = "https://example.com/dav")
-      val p1 = profile("a")
-      val p2 = profile("b")
-      coEvery { httpGateway.readWebDav() } returns json(p1, p2)
-
-      assertEquals(listOf(p1, p2), repository.read())
-      // Second read is served from the in-memory cache.
-      assertEquals(listOf(p1, p2), repository.read())
-      coVerify(exactly = 1) { httpGateway.readWebDav() }
-      assertEquals(listOf(p1, p2), repository.stored.first())
-    }
-
-  // save()
-
-  @Test
-  fun `save with blank guid or undecodable profile returns false`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      every { KeyValueStorage.decodeServerConfig("bad") } returns null
-
-      assertFalse(repository.save(""))
-      assertFalse(repository.save("bad"))
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
-    }
-
-  @Test
-  fun `save local appends new profile and updates stored cache`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      val p = profile("new")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p
-      every { KeyValueStorage.getLocalProfiles() } returns ""
-
-      assertTrue(repository.save("g1"))
-
-      val written = slot<String>()
-      verify(exactly = 1) { KeyValueStorage.setLocalProfiles(capture(written)) }
-      assertEquals(SEP + json(p), written.captured)
-      assertEquals(listOf(p), repository.stored.first())
-    }
-
-  @Test
-  fun `save local returns false when profile is already stored`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      val p = profile("dup")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p
-      every { KeyValueStorage.getLocalProfiles() } returns json(p)
-
-      assertFalse(repository.save("g1"))
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
-    }
-
-  @Test
-  fun `save webdav returns false when profile is already stored remotely`() =
-    runTest {
-      val repository = createRepository(localSave = false, sourceUrl = "https://example.com/dav")
-      val p = profile("dup")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p
-      coEvery { httpGateway.readWebDav() } returns json(p)
-
-      assertFalse(repository.save("g1"))
-      coVerify(exactly = 0) { httpGateway.writeWebDav(any()) }
-    }
-
-  @Test
-  fun `save webdav appends to remote body instead of local storage`() =
-    runTest {
-      val repository = createRepository(localSave = false, sourceUrl = "https://example.com/dav")
-      val p = profile("new")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p
-      coEvery { httpGateway.readWebDav() } returns ""
-
-      assertTrue(repository.save("g1"))
-
-      val written = slot<String>()
-      coVerify(exactly = 1) { httpGateway.writeWebDav(capture(written)) }
-      assertEquals(SEP + json(p), written.captured)
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
-    }
-
-  @Test
-  fun `switching storage mode at runtime switches the stored cache key`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      val p1 = profile("local")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1)
-      repository.read()
-      assertEquals(listOf(p1), repository.stored.first())
-
-      // Flip to webdav mode at runtime: the stored view must follow the new cache key.
-      every { KeyValueStorage.isLocalSaveEnabled() } returns false
-      every { KeyValueStorage.getCustomSourceUrl() } returns "https://example.com/dav"
-      assertNull(repository.stored.first())
-
-      val p2 = profile("dav")
-      every { KeyValueStorage.decodeServerConfig("g1") } returns p2
-      coEvery { httpGateway.readWebDav() } returns ""
-      assertTrue(repository.save("g1"))
-      assertEquals(listOf(p2), repository.stored.first())
-    }
-
-  // delete()
-
-  @Test
-  fun `delete local removes profile and collapses double separators`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      val p1 = profile("a")
-      val p2 = profile("b")
-      val p3 = profile("c")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1, p2, p3)
-
-      repository.delete(p2)
-
-      val written = slot<String>()
-      verify(exactly = 1) { KeyValueStorage.setLocalProfiles(capture(written)) }
-      assertEquals(json(p1, p3), written.captured)
-      assertEquals(listOf(p1, p3), repository.stored.first())
-    }
-
-  @Test
-  fun `delete webdav rewrites remote body and skips local storage`() =
-    runTest {
-      val repository = createRepository(localSave = false, sourceUrl = "https://example.com/dav")
-      val p1 = profile("a")
-      val p2 = profile("b")
-      coEvery { httpGateway.readWebDav() } returns json(p1, p2)
-
-      repository.delete(p1)
-
-      val written = slot<String>()
-      coVerify(exactly = 1) { httpGateway.writeWebDav(capture(written)) }
-      assertEquals(SEP + json(p2), written.captured)
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
-    }
-
   // fetch / flows
 
   @Test
   fun `fetch with force refetches`() =
     runTest {
       val url = "https://example.com/sub"
-      val repository = createRepository(localSave = false, sourceUrl = url)
+      val repository = createRepository(sourceUrl = url)
       val p1 = profile("a")
       val p2 = profile("b")
       coEvery { httpGateway.fetchSource(url) } returns json(p1) andThen json(p2)
@@ -290,7 +107,7 @@ class ConnectionProfileRepositoryImplTest {
   @Test
   fun `fetch without source url is a no-op`() =
     runTest {
-      val repository = createRepository(localSave = true, sourceUrl = null)
+      val repository = createRepository(sourceUrl = null)
 
       repository.fetch(force = true)
 
@@ -298,37 +115,27 @@ class ConnectionProfileRepositoryImplTest {
     }
 
   @Test
-  fun `stored flow reflects saved profiles`() =
+  fun `invalidateCaches forces a refetch from the source`() =
     runTest {
-      val repository = createRepository(localSave = true)
-      every { KeyValueStorage.getLocalProfiles() } returns null
+      val url = "https://example.com/sub"
+      val repository = createRepository(sourceUrl = url)
+      coEvery { httpGateway.fetchSource(url) } returns json(profile("a")) andThen json(profile("b"))
 
-      assertNull(repository.stored.first())
-      repository.read()
-      assertEquals(emptyList<ConnectionProfile>(), repository.stored.first())
-    }
+      repository.fetch(force = false)
+      assertEquals(listOf(profile("a")), repository.received.first())
 
-  @Test
-  fun `invalidateCaches forces a re-read from storage`() =
-    runTest {
-      val repository = createRepository(localSave = true)
-      val p1 = profile("a")
-      every { KeyValueStorage.getLocalProfiles() } returns json(p1)
-      repository.read()
-
-      val p2 = profile("b")
       repository.invalidateCaches()
-      every { KeyValueStorage.getLocalProfiles() } returns json(p2)
+      repository.fetch(force = false)
 
-      assertEquals(listOf(p2), repository.read())
-      verify(exactly = 2) { KeyValueStorage.getLocalProfiles() }
+      assertEquals(listOf(profile("b")), repository.received.first())
+      coVerify(exactly = 2) { httpGateway.fetchSource(url) }
     }
 
   @Test
   fun `fetch without force skips network when the source cache is warm`() =
     runTest {
       val url = "https://example.com/sub"
-      val repository = createRepository(localSave = false, sourceUrl = url)
+      val repository = createRepository(sourceUrl = url)
       coEvery { httpGateway.fetchSource(url) } returns json(profile("a"))
 
       repository.fetch(force = false)
@@ -337,20 +144,63 @@ class ConnectionProfileRepositoryImplTest {
       coVerify(exactly = 1) { httpGateway.fetchSource(url) }
     }
 
-  // invalidateStoredCache / invalidateRemoteCache
+  @Test
+  fun `fetch falls back to the next mirror when the primary throws`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_VLESS_RUS
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } throws AppError.ServerError.TimeOut
+      coEvery {
+        httpGateway.fetchSource("https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt")
+      } returns jsonLines(profile("a"))
+
+      repository.fetch(force = true)
+
+      assertEquals(listOf(profile("a")), repository.received.first())
+      coVerify(exactly = 1) { httpGateway.fetchSource(primary) }
+    }
 
   @Test
-  fun `invalidateStoredCache forces a re-read of stored profiles`() =
+  fun `fetch falls back to the next mirror when the primary returns an empty body`() =
     runTest {
-      val repository = createRepository(localSave = true)
-      every { KeyValueStorage.getLocalProfiles() } returns json(profile("a"))
-      repository.read()
+      val primary = ProfileSourcePresets.BLACK_VLESS_RUS
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } returns ""
+      coEvery {
+        httpGateway.fetchSource("https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt")
+      } returns jsonLines(profile("a"))
 
-      every { KeyValueStorage.getLocalProfiles() } returns json(profile("b"))
-      assertEquals(listOf(profile("a")), repository.read()) // still cached
+      repository.fetch(force = true)
 
-      repository.invalidateStoredCache()
-      assertEquals(listOf(profile("b")), repository.read())
+      assertEquals(listOf(profile("a")), repository.received.first())
+    }
+
+  @Test
+  fun `fetch remembers the successful mirror and starts there on the next fetch`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_VLESS_RUS
+      val mirror = "https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt"
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } throws AppError.ServerError.TimeOut
+      coEvery { httpGateway.fetchSource(mirror) } returns jsonLines(profile("a"))
+
+      repository.fetch(force = true)
+      repository.invalidateCaches()
+      repository.fetch(force = true)
+
+      assertEquals(listOf(profile("a")), repository.received.first())
+      coVerify(exactly = 1) { httpGateway.fetchSource(primary) }
+    }
+
+  @Test
+  fun `fetch for ShadowSocks has no mirrors and propagates the primary error`() =
+    runTest {
+      val primary = ProfileSourcePresets.BLACK_SS_ALL_RUS
+      val repository = createRepository(sourceUrl = primary)
+      coEvery { httpGateway.fetchSource(primary) } throws AppError.ServerError.TimeOut
+
+      assertFailsWith<AppError> { repository.fetch(force = true) }
+      coVerify(exactly = 1) { httpGateway.fetchSource(primary) }
     }
 
   // connect / disconnect via the gateway
@@ -358,7 +208,7 @@ class ConnectionProfileRepositoryImplTest {
   @Test
   fun `connect starts the service with the profile and marks it connected`() =
     runTest {
-      val repository = createRepository(localSave = true)
+      val repository = createRepository()
       val p = profile("c1")
 
       repository.connect(p)
@@ -370,7 +220,7 @@ class ConnectionProfileRepositoryImplTest {
   @Test
   fun `connect does not persist server config`() =
     runTest {
-      val repository = createRepository(localSave = true)
+      val repository = createRepository()
       val p = profile("c2")
 
       repository.connect(p)
@@ -382,7 +232,7 @@ class ConnectionProfileRepositoryImplTest {
   @Test
   fun `disconnect stops service and clears connected profile`() =
     runTest {
-      val repository = createRepository(localSave = true)
+      val repository = createRepository()
       val p = profile("d1")
       every { KeyValueStorage.encodeServerConfig(any(), p) } answers { firstArg<String>() }
       repository.connect(p)
@@ -397,7 +247,7 @@ class ConnectionProfileRepositoryImplTest {
   @Test
   fun `connected emits null while the vpn service reports an error`() =
     runTest {
-      val repository = createRepository(localSave = true)
+      val repository = createRepository()
       val p = profile("e1")
       every { KeyValueStorage.encodeServerConfig(any(), p) } answers { firstArg<String>() }
       repository.connect(p)
@@ -415,10 +265,51 @@ class ConnectionProfileRepositoryImplTest {
   @Test
   fun `rebalance without active profile does nothing`() =
     runTest {
-      val repository = createRepository(localSave = true, sourceUrl = SOURCE_URL)
+      val repository = createRepository(sourceUrl = SOURCE_URL)
 
       assertFalse(repository.rebalance())
       coVerify(exactly = 0) { httpGateway.ping(any()) }
+    }
+
+  @Test
+  fun `rebalance does nothing when VPN is not running`() =
+    runTest {
+      val repository = createRepository(sourceUrl = SOURCE_URL)
+      every { vpnGateway.isRunning() } returns false
+      every { KeyValueStorage.getLastConnectionProfile() } returns profile("a")
+
+      assertFalse(repository.rebalance())
+      assertEquals(RebalanceState.NotLaunched, repository.rebalanceState.first())
+      coVerify(exactly = 0) { httpGateway.ping(any()) }
+      verify(exactly = 0) { vpnGateway.startVService(any()) }
+    }
+
+  @Test
+  fun `reportRebalanceFailure publishes an error state`() =
+    runTest {
+      val repository = createRepository(sourceUrl = SOURCE_URL)
+
+      repository.reportRebalanceFailure("Connection failed")
+
+      assertEquals(RebalanceState.Error(message = "Connection failed"), repository.rebalanceState.first())
+    }
+
+  @Test
+  fun `rebalance restores the active profile from the last connection after a process restart`() =
+    runTest {
+      val repository = createRepository(sourceUrl = SOURCE_URL)
+      val active = profile("a")
+      val other = profile("b")
+      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(active, other)
+      every { vpnGateway.isRunning() } returns true
+      every { KeyValueStorage.getLastConnectionProfile() } returns active
+      coEvery { httpGateway.ping(any()) } answers {
+        firstArg<ConnectionProfile>().copy(delay = if (firstArg<ConnectionProfile>().subscriptionId == "b") 100L else 400L)
+      }
+      repository.fetch(true)
+
+      assertTrue(repository.rebalance())
+      verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
     }
 
   @Test
@@ -427,6 +318,7 @@ class ConnectionProfileRepositoryImplTest {
       val repository = prepareMeasuredSweep(400L, 100L)
 
       assertTrue(repository.rebalance())
+      assertEquals(RebalanceState.Switched, repository.rebalanceState.first())
       verify(exactly = 1) { vpnGateway.startVService(match { it.subscriptionId == "b" }) }
     }
 
@@ -437,6 +329,7 @@ class ConnectionProfileRepositoryImplTest {
       val repository = prepareMeasuredSweep(200L, 180L)
 
       assertFalse(repository.rebalance())
+      assertEquals(RebalanceState.KeptCurrent, repository.rebalanceState.first())
       // Exactly one startVService call: the initial connect, no switch.
       verify(exactly = 1) { vpnGateway.startVService(any()) }
     }
@@ -458,8 +351,8 @@ class ConnectionProfileRepositoryImplTest {
       val liveSibling = ProfileSourcePresets.BLACK_VLESS_RUS_MOBILE
       val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = current)
       every { KeyValueStorage.decodeSettingsBool(AppConfig.PREF_AUTO_BALANCE_SOURCE_FALLBACK, false) } returns true
-      coEvery { httpGateway.fetchSource(unreachableSibling) } throws AppError.ServerError.TimeOut
-      coEvery { httpGateway.fetchSource(liveSibling) } returns jsonLines(profile("x"))
+      coEvery { httpGateway.fetchSource(match { it.contains("BLACK_SS") }) } throws AppError.ServerError.TimeOut
+      coEvery { httpGateway.fetchSource(match { it.contains("BLACK_VLESS_RUS_mobile") }) } returns jsonLines(profile("x"))
       coEvery { httpGateway.ping(match { it.subscriptionId == "x" }) } answers {
         firstArg<ConnectionProfile>().copy(delay = 250L)
       }
@@ -475,6 +368,7 @@ class ConnectionProfileRepositoryImplTest {
       val repository = prepareMeasuredSweep(-1L, -1L, sourceUrl = ProfileSourcePresets.BLACK_VLESS_RUS)
 
       assertFalse(repository.rebalance())
+      assertEquals(RebalanceState.NoReachable, repository.rebalanceState.first())
       coVerify(exactly = 0) { httpGateway.fetchSource(ProfileSourcePresets.BLACK_SS_ALL_RUS) }
       verify(exactly = 0) { KeyValueStorage.setCustomSourceUrl(any()) }
     }
@@ -514,7 +408,7 @@ class ConnectionProfileRepositoryImplTest {
     delayB: Long,
     sourceUrl: String = SOURCE_URL,
   ): ConnectionProfileRepositoryImpl {
-    val repository = createRepository(localSave = true, sourceUrl = sourceUrl)
+    val repository = createRepository(sourceUrl = sourceUrl)
     val active = profile("a")
     val other = profile("b")
     coEvery { httpGateway.fetchSource(sourceUrl) } returns jsonLines(active, other)
@@ -531,19 +425,17 @@ class ConnectionProfileRepositoryImplTest {
   // sweepAntiDpiStrategy
 
   @Test
-  fun `sweep stamps the fastest catalogue strategy onto the stored profile`() =
+  fun `sweep stamps the fastest catalogue strategy onto the in-memory source profile`() =
     runTest {
       val target = profile("sw")
       val repository =
         createRepository(
-          localSave = true,
+          sourceUrl = SOURCE_URL,
           antiDpiCatalogue = { catalogueOf(listOf("slow", "fast", "broken")) },
         )
+      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(target)
       every { vpnGateway.isRunning() } returns true
-      every { KeyValueStorage.getLocalProfiles() } returns json(target)
-      val saved = slot<String>()
-      every { KeyValueStorage.setLocalProfiles(capture(saved)) } just Runs
-      // Only the delay is read back by the sweep; the match on antiDpiStrategyId identifies the probe.
+      repository.fetch(true)
       coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "slow" }) } returns target.copy(delay = 300L)
       coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) } returns target.copy(delay = 100L)
       coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "broken" }) } returns target.copy(delay = -1L)
@@ -552,49 +444,27 @@ class ConnectionProfileRepositoryImplTest {
 
       assertEquals("fast", outcome?.winnerId)
       coVerify(exactly = 2) { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) }
-      assertTrue(saved.captured.contains("\"antiDpiStrategyId\":\"fast\""))
-    }
-
-  @Test
-  fun `sweep keeps the in-memory stamp when the remote stored body cannot be read`() =
-    runTest {
-      val target = profile("sw")
-      val repository =
-        createRepository(
-          localSave = false,
-          sourceUrl = SOURCE_URL,
-          antiDpiCatalogue = { catalogueOf(listOf("slow", "fast")) },
-        )
-      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(target)
-      every { vpnGateway.isRunning() } returns true
-      repository.fetch(true)
-      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "slow" }) } returns target.copy(delay = 300L)
-      coEvery { httpGateway.ping(match { it.antiDpiStrategyId == "fast" }) } returns target.copy(delay = 100L)
-      coEvery { httpGateway.readWebDav() } throws AppError.ServerError.TimeOut
-
-      assertFailsWith<AppError> { repository.sweepAntiDpiStrategy(target) }
-
-      // The next connect in this session reads the source cache, so the stamp must have been
-      // written before the unreachable storage side aborted the sweep.
       assertEquals(listOf(target.copy(antiDpiStrategyId = "fast")), repository.received.first())
     }
 
   @Test
-  fun `sweep with no reachable strategy leaves the stored profile untouched`() =
+  fun `sweep with no reachable strategy leaves the source profile unstamped`() =
     runTest {
       val target = profile("sw")
       val repository =
         createRepository(
-          localSave = true,
+          sourceUrl = SOURCE_URL,
           antiDpiCatalogue = { catalogueOf(listOf("a", "b")) },
         )
+      coEvery { httpGateway.fetchSource(SOURCE_URL) } returns jsonLines(target)
       every { vpnGateway.isRunning() } returns true
+      repository.fetch(true)
       coEvery { httpGateway.ping(any()) } returns target.copy(delay = -1L)
 
       val outcome = repository.sweepAntiDpiStrategy(target)
 
       assertNull(outcome?.winnerId)
-      verify(exactly = 0) { KeyValueStorage.setLocalProfiles(any()) }
+      assertEquals(listOf(target), repository.received.first())
     }
 
   @Test
@@ -603,7 +473,6 @@ class ConnectionProfileRepositoryImplTest {
       val target = profile("sw")
       val repository =
         createRepository(
-          localSave = true,
           antiDpiCatalogue = { catalogueOf(List(12) { "s$it" }) },
         )
       every { vpnGateway.isRunning() } returns true

@@ -4,14 +4,13 @@ import com.thindie.engine.core.WorkState
 import com.thindie.rknzbl.appfeatures.home.data.ConnectionProfileRepositoryImpl
 import com.thindie.rknzbl.appfeatures.home.data.ProfileHttpGateway
 import com.thindie.rknzbl.appfeatures.home.data.VpnServiceGateway
+import com.thindie.rknzbl.appfeatures.settings.data.source.SourceMirrorResolver
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.enums.Protocol
 import com.v2ray.ang.runtime.KeyValueStorage
 import com.v2ray.ang.util.JsonUtil
-import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,13 +31,8 @@ class PingReactiveTest {
     mockkObject(KeyValueStorage)
     every { KeyValueStorage.getSelectServer() } returns null
     every { KeyValueStorage.decodeServerList() } returns emptyList()
-    every { KeyValueStorage.setLocalProfiles(any()) } just Runs
-    every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
     every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
-    every { KeyValueStorage.decodeWebDavConfig() } returns null
-    coEvery { httpGateway.writeWebDav(any()) } just Runs
-    coEvery { httpGateway.readWebDav() } returns ""
     coEvery { httpGateway.fetchSource(any()) } returns ""
     coEvery { httpGateway.ping(any()) } answers { firstArg<ConnectionProfile>().copy(delay = 42L) }
     every { vpnGateway.serviceState } returns MutableStateFlow<WorkState>(WorkState.Running)
@@ -59,8 +53,8 @@ class PingReactiveTest {
           storage = KeyValueStorage,
           httpGateway = httpGateway,
           vpnGateway = vpnGateway,
+          mirrorResolver = SourceMirrorResolver(),
         )
-      every { KeyValueStorage.isLocalSaveEnabled() } returns false
       every { KeyValueStorage.getCustomSourceUrl() } returns url
       coEvery { httpGateway.fetchSource(url) } returns json(profile("a"))
 

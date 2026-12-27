@@ -12,12 +12,6 @@ internal fun settingsStateSink(
   repository: SettingsRepository,
   globalJobManager: GlobalJobManager,
 ) {
-  screenScope.sub(repository.autosaveEnabled)
-    .transition { state, enabled ->
-      val newState = state.copy(autosaveEnabled = enabled)
-      newState
-    }
-
   screenScope.sub(repository.autoBalanceEnabled)
     .transition { state, enabled ->
       state.copy(autoBalanceEnabled = enabled)
@@ -50,11 +44,6 @@ internal fun settingsStateSink(
       state.copy(language = lang)
     }
 
-  screenScope.sub(repository.isLocalSave)
-    .transition { state, enabled ->
-      state.copy(isLocalSave = enabled)
-    }
-
   screenScope.sub(repository.speedEnabled)
     .transition { state, enabled ->
       state.copy(speedEnabled = enabled)
@@ -64,16 +53,6 @@ internal fun settingsStateSink(
     .transition { state, url ->
       val trimmed = url?.trim()
       state.copy(customSourceUrl = if (trimmed.isNullOrBlank()) null else trimmed)
-    }
-
-  screenScope.sub(repository.webDavConfig)
-    .transition { state, config ->
-      state.copy(webDavConfig = config)
-    }
-
-  screenScope.sub(repository.webDavUseDefaults)
-    .transition { state, useDefaults ->
-      state.copy(webDavUseDefaults = useDefaults)
     }
 
   screenScope.sub(repository.parallelPingCount)

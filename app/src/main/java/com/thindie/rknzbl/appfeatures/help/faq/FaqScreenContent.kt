@@ -65,20 +65,6 @@ internal fun FaqScreenContent(scope: ScreenScope<FaqState, FaqCommand>) {
         color = AppTheme.colors.contentPrimary,
       )
       Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        // === Storage (WebDAV) ===
-        VSpacer(24.dp)
-        Divider()
-        VSpacer(16.dp)
-        HelpSectionHeading(stringResource(R.string.faq_storage_title))
-        VSpacer(8.dp)
-        HelpParagraph(stringResource(R.string.faq_storage_body_1))
-        VSpacer(8.dp)
-        HelpParagraph(stringResource(R.string.faq_storage_body_2))
-        VSpacer(8.dp)
-        HelpSecondaryText(stringResource(R.string.faq_storage_diagram_remote))
-        VSpacer(4.dp)
-        HelpSecondaryText(stringResource(R.string.faq_storage_diagram_local))
-
         // === Per-app proxy ===
         VSpacer(24.dp)
         Divider()

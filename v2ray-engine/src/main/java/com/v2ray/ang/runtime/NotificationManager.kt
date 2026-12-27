@@ -28,8 +28,6 @@ object NotificationManager {
   private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
   private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
   private const val NOTIFICATION_PENDING_INTENT_RESTART_V2RAY = 2
-
-  private const val NOTIFICATION_PENDING_INTENT_SAVE_PROFILE = 3
   private const val NOTIFICATION_ICON_THRESHOLD = 3000
 
   private val speedHandler = Handler(Looper.getMainLooper())
@@ -101,10 +99,7 @@ object NotificationManager {
     speedHandler.post(tick)
   }
 
-  fun showNotification(
-    connectionProfile: ConnectionProfile?,
-    hideSaveOption: Boolean,
-  ) {
+  fun showNotification(connectionProfile: ConnectionProfile?) {
     val service = getService() ?: return
     val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -143,21 +138,6 @@ object NotificationManager {
         flags,
       )
 
-    val saveProfileIntent =
-      Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        .apply {
-          `package` = AppConfig.ANG_PACKAGE
-          putExtra("key", AppConfig.MSG_STATE_SAVE_PROFILE)
-        }
-
-    val saveProfilePendingIntent =
-      PendingIntent.getBroadcast(
-        service,
-        NOTIFICATION_PENDING_INTENT_SAVE_PROFILE,
-        saveProfileIntent,
-        flags,
-      )
-
     val channelId =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         createNotificationChannel()
@@ -184,15 +164,7 @@ object NotificationManager {
             R.drawable.ic_delete_24dp,
             service.getString(R.string.title_service_restart),
             restartV2RayPendingIntent,
-          ).apply {
-            if (!hideSaveOption) {
-              addAction(
-                R.drawable.ic_delete_24dp,
-                service.getString(R.string.title_service_save),
-                saveProfilePendingIntent,
-              )
-            }
-          },
+          ),
       )
 
     service.startForeground(NOTIFICATION_ID, notificationCompatBuilder?.build())

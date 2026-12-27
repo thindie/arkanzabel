@@ -1,8 +1,11 @@
 package com.thindie.rknzbl.application
 
 import android.app.Application
+import androidx.work.BackoffPolicy
 import androidx.work.Configuration
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.thindie.engine.core.Log
@@ -11,7 +14,6 @@ import com.thindie.engine.core.WorkState
 import com.thindie.rknzbl.BuildConfig
 import com.thindie.rknzbl.appfeatures.home.data.V2RayVpnServiceGateway
 import com.thindie.rknzbl.application.di.ApplicationScope
-import com.thindie.rknzbl.application.work.ActiveProfileAutoSaveWorker
 import com.thindie.rknzbl.application.work.ProfileBalanceWorker
 import com.thindie.rknzbl.application.work.RknzblWorkerFactory
 import com.v2ray.ang.AppConfig
@@ -72,24 +74,9 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
     SettingsManager.migrateHysteria2PinSHA256()
     collectDaemonProcessEvents(applicationScope.vpnStateTracker as V2RayVpnServiceGateway)
     mainBroadcastReceiver.startObserving()
-    enqueueActiveProfileAutoSaveWork()
     enqueueProfileBalanceWork()
     V2RayServiceManager.setBroadcastersHolder(this)
     daemonBroadcastReceiver.startObserving()
-  }
-
-  private fun enqueueActiveProfileAutoSaveWork() {
-    val request =
-      PeriodicWorkRequestBuilder<ActiveProfileAutoSaveWorker>(
-        repeatInterval = 15,
-        repeatIntervalTimeUnit = TimeUnit.MINUTES,
-      )
-        .build()
-    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-      AppConfig.ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME,
-      ExistingPeriodicWorkPolicy.KEEP,
-      request,
-    )
   }
 
   private fun enqueueProfileBalanceWork() {
@@ -97,7 +84,15 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
       PeriodicWorkRequestBuilder<ProfileBalanceWorker>(
         repeatInterval = 15,
         repeatIntervalTimeUnit = TimeUnit.MINUTES,
+        flexTimeInterval = 5,
+        flexTimeIntervalUnit = TimeUnit.MINUTES,
       )
+        .setConstraints(
+          Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build(),
+        )
+        .setBackoffCriteria(BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES)
         .build()
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       AppConfig.AUTO_BALANCE_WORK_NAME,
@@ -138,12 +133,6 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
           -> {
             Log.i({ "ipc: stopped" }, "VPN")
             gateway.serviceState.value = WorkState.Idle
-          }
-
-          is DaemonToMain.SaveProfile -> {
-            Log.d({ "ipc: Save Profile requested" }, "VPN")
-            val guid = KeyValueStorage.getSelectServer()
-            if (guid != null) applicationScope.connectionProfileRepository.save(guid)
           }
 
           is DaemonToMain.ProfileMeasured -> { }

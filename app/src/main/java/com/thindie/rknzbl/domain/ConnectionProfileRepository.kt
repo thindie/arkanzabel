@@ -4,16 +4,9 @@ import com.thindie.engine.core.WorkState
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.SweepOutcome
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface ConnectionProfileRepository {
-  suspend fun read(): List<ConnectionProfile>
-
-  suspend fun save(guid: String): Boolean
-
-  suspend fun delete(profile: ConnectionProfile)
-
-  suspend fun saveAuto(guid: String)
-
   fun invalidateCaches()
 
   /**
@@ -22,8 +15,6 @@ interface ConnectionProfileRepository {
    * comparable, so they must be re-taken rather than reused.
    */
   fun invalidateMeasuredCaches()
-
-  fun invalidateStoredCache()
 
   // VPN service operations
   suspend fun connect(profile: ConnectionProfile)
@@ -35,7 +26,6 @@ interface ConnectionProfileRepository {
   suspend fun fetch(force: Boolean)
 
   val received: Flow<List<ConnectionProfile>?>
-  val stored: Flow<List<ConnectionProfile>?>
 
   val connected: Flow<ConnectionProfile?>
 
@@ -45,15 +35,17 @@ interface ConnectionProfileRepository {
 
   /**
    * Probes every shipped anti-DPI strategy against one profile through the ephemeral-core measure
-   * path and stamps the winner into the profile's own JSON: the stored copy and the in-memory
-   * source-list copy, so the next connect of that profile resolves to the measured strategy.
+   * path and stamps the winner into the in-memory source-list copy, so the next connect of that
+   * profile resolves to the measured strategy.
    * Null when the VPN required for measuring cannot be started.
    */
   suspend fun sweepAntiDpiStrategy(profile: ConnectionProfile): SweepOutcome?
 
-  fun isLocalStorage(): Boolean
-
   suspend fun asapProfile()
 
+  val rebalanceState: StateFlow<RebalanceState>
+
   suspend fun rebalance(): Boolean
+
+  fun reportRebalanceFailure(message: String)
 }

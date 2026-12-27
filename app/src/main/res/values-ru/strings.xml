@@ -61,6 +61,11 @@
     <string name="home_tap_to_connect">Нажмите для подключения</string>
     <string name="home_btn_disconnect">Отключить</string>
     <string name="home_btn_connect">Подключить</string>
+    <string name="home_rebalance_running">Автобалансировка выполняется</string>
+    <string name="home_rebalance_switched">Автобалансировка переключилась на более быстрый профиль</string>
+    <string name="home_rebalance_kept">Автобалансировка: более быстрый профиль не найден</string>
+    <string name="home_rebalance_no_reachable">Автобалансировка: достижимых профилей не найдено</string>
+    <string name="home_rebalance_error">Автобалансировка не удалась: %s</string>
     <string name="home_profile_unreachable">Недоступен</string>
     <string name="home_profile_ping_ms">%s мс</string>
     <string name="home_downloaded_profiles_header">Скачанные профили</string>
@@ -109,22 +114,10 @@
     <string name="btn_cancel">Отмена</string>
     <string name="settings_start_with_favorite_profiles_title">Запускать с избранными</string>
     <string name="settings_start_with_favorite_profiles_subtitle">Открывать сохранённые профили при запуске приложения</string>
-    <string name="settings_local_storage_title">Локальное хранение</string>
-    <string name="settings_local_storage_subtitle">Хранить профили на этом устройстве вместо сервера WebDAV</string>
     <string name="settings_custom_source_title">Пользовательский URL источника</string>
     <string name="settings_custom_source_subtitle_off">Не задан</string>
     <string name="settings_custom_source_save">Сохранить</string>
     <string name="settings_custom_source_placeholder">https://example.com/configs.json</string>
-    <string name="settings_webdav_title">Хранение WebDAV</string>
-    <string name="settings_webdav_subtitle">Хранить и синхронизировать скачанные профили на сервере WebDAV. Введите URL, имя пользователя и пароль.</string>
-    <string name="settings_webdav_subtitle_off">Обычный</string>
-    <string name="settings_webdav_url_placeholder">https://example.com/webdav/profiles.json</string>
-    <string name="settings_webdav_username_placeholder">Имя пользователя</string>
-    <string name="settings_webdav_password_placeholder">Пароль</string>
-    <string name="settings_webdav_save">Сохранить</string>
-    <string name="settings_webdav_clear">Очистить</string>
-    <string name="settings_webdav_use_defaults_title">Использовать значения по умолчанию</string>
-    <string name="settings_webdav_use_defaults_subtitle">Применять встроенные настройки сервера вместо ручного ввода</string>
     <string name="settings_speed_notification_title">Уведомление о скорости</string>
     <string name="settings_speed_notification_subtitle">Показывать скорость загрузки/отправки в строке состояния</string>
     <string name="btn_close">Закрыть</string>
@@ -216,8 +209,6 @@
     <string name="source_stored_selected_count">%d выбрано</string>
     <string name="source_stored_delete">Удалить</string>
     <string name="source_stored_delete_subtitle">Удалить выбранные профили</string>
-    <string name="source_stored_local">Локальное хранилище</string>
-    <string name="source_stored_remote">Удалённое (WebDAV)</string>
 
     <!-- Per-app proxy strings -->
     <string name="per_app_proxy_title">Прокси по приложениям</string>
@@ -243,19 +234,7 @@
     <string name="error_connection_failed">Не удалось подключиться</string>
     <string name="error_http_failed">HTTP-запрос не удался</string>
 
-    <!-- WebDAV error strings -->
-    <string name="webdav_error_unauthorized">WebDAV: Не авторизован (проверьте учётные данные)</string>
-    <string name="webdav_error_forbidden">WebDAV: Доступ запрещён</string>
-    <string name="webdav_error_not_found_url">WebDAV: URL не найден</string>
-    <string name="webdav_error_not_found">WebDAV: Ресурс не найден</string>
-    <string name="webdav_error_conflict">WebDAV: Конфликт (файл существует)</string>
-    <string name="webdav_error_invalid_response">WebDAV: Неверный ответ сервера</string>
-    <string name="webdav_error_upload_open">WebDAV: Не удалось открыть поток загрузки</string>
 
-    <!-- Storage mode warning -->
-    <string name="storage_mode_warning_title">Внимание!</string>
-    <string name="storage_mode_warning_message">Если вы включите локальное хранение, вы будете изолированы от выборок других пользователей. Локальные профили не будут участвовать в общем пуле.</string>
-    <string name="storage_mode_warning_ok">Понятно</string>
 
     <!-- Force profile measurement (speedtest) -->
     <string name="settings_force_profile_measure_title">Принудительное измерение пинга</string>
@@ -281,7 +260,7 @@
     <!-- FAQ -->
     <string name="settings_section_help">Помощь</string>
     <string name="faq_row_title">Частые вопросы</string>
-    <string name="faq_row_subtitle">WebDAV, прокси по приложениям, легенда уведомлений и логи</string>
+    <string name="faq_row_subtitle">Прокси по приложениям, легенда уведомлений, логи и обновления</string>
     <string name="faq_screen_title">Частые вопросы</string>
     <string name="help_row_title">Помощь</string>
     <string name="help_row_subtitle">Частые вопросы, лицензии, настройка VPN</string>
@@ -324,11 +303,6 @@
     <string name="vpnsetup_battery_step_optimize">Откройте «Батарея» (или «Управление питанием приложений» / «Оптимизация батареи»).</string>
     <string name="vpnsetup_battery_step_unrestricted">Выберите «Не ограничивать» (или «Не оптимизировать»).</string>
 
-    <string name="faq_storage_title">Где хранятся мои профили?</string>
-    <string name="faq_storage_body_1">По умолчанию Arkanzabel синхронизирует профили подключения через WebDAV — общий пул сообщества. Профили, которые вы добавляете или редактируете, становятся доступны другим пользователям приложения, а новые из пула появляются у вас.</string>
-    <string name="faq_storage_body_2">Если хотите хранить профили только у себя, переключите «Режим хранения» в Настройки → Общие на локальный. Тогда профили останутся только на этом устройстве и не будут участвовать в общем пуле.</string>
-    <string name="faq_storage_diagram_remote">Удалённый: профили → сервер WebDAV → общий пул</string>
-    <string name="faq_storage_diagram_local">Локальный: профили → только это устройство</string>
 
     <string name="faq_perapp_title">Как пропускать конкретные приложения через VPN?</string>
     <string name="faq_perapp_body_1">По умолчанию весь трафик приложений идёт через туннель. Если нужно, чтобы только определённые приложения — например мессенджер или браузер — использовали прокси, а остальное оставалось прямым, откройте «Прокси по приложениям».</string>

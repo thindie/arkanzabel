@@ -31,15 +31,12 @@ class AntiDpiSweepDebugReceiver : BroadcastReceiver() {
         repository.disconnect()
       }
       val forceFetch = intent.getBooleanExtra(EXTRA_FORCE_FETCH, false)
-      if (forceFetch ||
-        repository.received.first()?.isNotEmpty() != true && repository.stored.first()?.isNotEmpty() != true
-      ) {
+      if (forceFetch || repository.received.first()?.isNotEmpty() != true) {
         Log.i({ "anti-DPI sweep: fetching profiles from source first" }, AppConfig.TAG)
         repository.fetch(force = true)
       }
       val target =
         repository.connected.first()
-          ?: repository.stored.first()?.firstOrNull()
           ?: repository.received.first()?.firstOrNull()
       if (target == null) {
         Log.w({ "anti-DPI sweep: no profile available" }, AppConfig.TAG)
