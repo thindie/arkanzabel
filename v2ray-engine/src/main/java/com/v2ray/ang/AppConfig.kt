@@ -86,20 +86,9 @@ object AppConfig {
   const val SUBSCRIPTION_DEFAULT_UPDATE_INTERVAL = "1440" // Default is 24 hours
   const val SUBSCRIPTION_UPDATE_TASK_NAME = "subscription_updater"
 
-  /** Auto-save active VPN session profile to remote after N hours (settings string, default [AUTO_SAVE_ACTIVE_PROFILE_DEFAULT_HOURS]). */
-  const val PREF_AUTO_SAVE_ACTIVE_PROFILE_HOURS = "pref_auto_save_active_profile_hours"
-  const val AUTO_SAVE_ACTIVE_PROFILE_DEFAULT_HOURS = "1"
-
-  /** "1" / "0" in settings MMKV; default applied in [com.v2ray.ang.runtime.SettingsManager.ensureDefaultSettings]. */
-  const val PREF_AUTO_SAVE_ACTIVE_PROFILE_ENABLED = "pref_auto_save_active_profile_enabled"
-
   /** Main MMKV: VPN core session (daemon ↔ app process). */
   const val PREF_VPN_SESSION_ACTIVE = "pref_vpn_session_active"
   const val PREF_VPN_SESSION_START_EPOCH_MS = "pref_vpn_session_start_epoch_ms"
-  const val PREF_VPN_SESSION_GUID = "pref_vpn_session_guid"
-  const val PREF_VPN_SESSION_LAST_AUTO_SAVE_START_MS = "pref_vpn_session_last_auto_save_start_ms"
-
-  const val ACTIVE_PROFILE_AUTO_SAVE_WORK_NAME = "active_profile_auto_save"
 
   const val PREF_AUTO_BALANCE_ENABLED = "pref_auto_balance_enabled"
 
@@ -123,7 +112,6 @@ object AppConfig {
   /** "start with favourite profiles" flag in settings MMKV — its own key so it is independent of local-save mode. */
   const val PREF_START_WITH_FAVOURITES = "pref_start_with_favourites"
 
-  const val PREF_WEBDAV_USE_DEFAULTS = "pref_webdav_use_defaults"
   const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
   const val PREF_PREFER_IPV6 = "pref_prefer_ipv6"
   const val PREF_PROXY_SHARING = "pref_proxy_sharing_enabled"

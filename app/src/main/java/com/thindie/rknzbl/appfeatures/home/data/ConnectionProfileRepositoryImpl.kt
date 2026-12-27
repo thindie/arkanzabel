@@ -18,10 +18,8 @@ import com.v2ray.ang.runtime.ProfileUriParser
 import com.v2ray.ang.util.JsonUtil
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -41,8 +39,7 @@ class ConnectionProfileRepositoryImpl(
   private val vpnGateway: VpnServiceGateway,
   private val antiDpiCatalogue: () -> AntiDpiStrategyCatalogue = { AntiDpiStrategyCatalogue.current },
 ) : ConnectionProfileRepository {
-  private val isLocalSave get() = storage.isLocalSaveEnabled()
-  private val localStorageKey get() = if (isLocalSave) "prefs_stored" else "webdav_stored"
+  private val localStorageKey = "prefs_stored"
   private val cacheLock: Any = Any()
   private val profilesInMemoryCache = mutableMapOf<String, Cache<List<ConnectionProfile>?>>()
 
@@ -88,13 +85,6 @@ class ConnectionProfileRepositoryImpl(
     invalidateStoredInternal()
     setStorageCacheInternal(parseAndDeduplicate(body, STORED_PROFILES_SEPARATOR))
   }
-
-  private val autoSavedEvents =
-    MutableSharedFlow<String>(
-      replay = 0,
-      extraBufferCapacity = 3,
-      onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
 
   private val activeProfileCache = Cache<ConnectionProfile?>(null)
 
@@ -265,19 +255,14 @@ class ConnectionProfileRepositoryImpl(
     profile: ConnectionProfile,
     updated: ConnectionProfile,
   ) {
-    val currentBody =
-      if (isLocalSave) storage.getLocalProfiles().orEmpty() else httpGateway.readWebDav()
+    val currentBody = storage.getLocalProfiles().orEmpty()
     val profiles = parseAndDeduplicate(currentBody, STORED_PROFILES_SEPARATOR)
     if (profiles.none { it.subscriptionId == profile.subscriptionId }) return
     val updatedBody =
       profiles.joinToString(separator = STORED_PROFILES_SEPARATOR) {
         if (it.subscriptionId == profile.subscriptionId) JsonUtil.toJson(updated) else JsonUtil.toJson(it)
       }
-    if (isLocalSave) {
-      storage.setLocalProfiles(updatedBody)
-    } else {
-      httpGateway.writeWebDav(updatedBody)
-    }
+    storage.setLocalProfiles(updatedBody)
     refreshStoredCacheInternal(updatedBody)
   }
 
@@ -446,13 +431,7 @@ class ConnectionProfileRepositoryImpl(
     val cached = storageCacheInternal()
     if (cached != null) return cached
 
-    // Stored profiles live in local prefs or on WebDAV depending on the active storage mode.
-    val body =
-      if (isLocalSave) {
-        storage.getLocalProfiles().orEmpty()
-      } else {
-        httpGateway.readWebDav()
-      }
+    val body = storage.getLocalProfiles().orEmpty()
     Log.d({ "Read stored: body length=${body.length}" }, LOG_TAG)
     val profiles = parseAndDeduplicate(body, STORED_PROFILES_SEPARATOR)
     Log.d({ "Read stored: parsed ${profiles.size} profiles" }, LOG_TAG)
@@ -467,53 +446,32 @@ class ConnectionProfileRepositoryImpl(
       Log.w({ "Save Profile: failure, decodeServerConfig" }, LOG_TAG)
       return false
     }
-    if (isLocalSave) {
-      val currentBody = storage.getLocalProfiles().orEmpty()
-      val isSaved =
-        if (currentBody.isEmpty()) {
-          false
-        } else {
-          isSavedInternal(
-            connectionProfile = profilePretty,
-            currentBody = currentBody,
-          )
-        }
-      if (isSaved) return false
-      val profileJson = JsonUtil.toJson(profilePretty)
-      val updatedBody = currentBody + STORED_PROFILES_SEPARATOR + profileJson
-      storage.setLocalProfiles(updatedBody)
-      Log.i({ "Save Profile [LOCAL]: success" }, LOG_TAG)
-      refreshStoredCacheInternal(updatedBody)
-      return true
-    } else {
-      val currentBody = httpGateway.readWebDav()
-      val isSaved = isSavedInternal(profilePretty, currentBody)
-      if (isSaved) return false
-      val profileJson = JsonUtil.toJson(profilePretty)
-      val updatedBody = currentBody + STORED_PROFILES_SEPARATOR + profileJson
-      httpGateway.writeWebDav(updatedBody)
-      Log.i({ "Save Profile: success" }, LOG_TAG)
-      refreshStoredCacheInternal(updatedBody)
-      return true
-    }
+    val currentBody = storage.getLocalProfiles().orEmpty()
+    val isSaved =
+      if (currentBody.isEmpty()) {
+        false
+      } else {
+        isSavedInternal(
+          connectionProfile = profilePretty,
+          currentBody = currentBody,
+        )
+      }
+    if (isSaved) return false
+    val profileJson = JsonUtil.toJson(profilePretty)
+    val updatedBody = currentBody + STORED_PROFILES_SEPARATOR + profileJson
+    storage.setLocalProfiles(updatedBody)
+    Log.i({ "Save Profile: success" }, LOG_TAG)
+    refreshStoredCacheInternal(updatedBody)
+    return true
   }
 
   override suspend fun delete(profile: ConnectionProfile) {
-    if (!isLocalSave) {
-      val profileJson = JsonUtil.toJson(profile)
-      val currentBody = httpGateway.readWebDav()
-      val filteredBody = currentBody.replace(oldValue = profileJson, "")
-      val fallbackBody = filteredBody.replace(oldValue = STORED_PROFILES_SEPARATOR + STORED_PROFILES_SEPARATOR, STORED_PROFILES_SEPARATOR)
-      httpGateway.writeWebDav(fallbackBody)
-      refreshStoredCacheInternal(fallbackBody)
-    } else {
-      val profileJson = JsonUtil.toJson(profile)
-      val currentBody = storage.getLocalProfiles().orEmpty()
-      val filteredBody = currentBody.replace(oldValue = profileJson, "")
-      val fallbackBody = filteredBody.replace(oldValue = STORED_PROFILES_SEPARATOR + STORED_PROFILES_SEPARATOR, STORED_PROFILES_SEPARATOR)
-      storage.setLocalProfiles(fallbackBody)
-      refreshStoredCacheInternal(fallbackBody)
-    }
+    val profileJson = JsonUtil.toJson(profile)
+    val currentBody = storage.getLocalProfiles().orEmpty()
+    val filteredBody = currentBody.replace(oldValue = profileJson, "")
+    val fallbackBody = filteredBody.replace(oldValue = STORED_PROFILES_SEPARATOR + STORED_PROFILES_SEPARATOR, STORED_PROFILES_SEPARATOR)
+    storage.setLocalProfiles(fallbackBody)
+    refreshStoredCacheInternal(fallbackBody)
   }
 
   override fun invalidateCaches() {
@@ -570,16 +528,9 @@ class ConnectionProfileRepositoryImpl(
     return profilePretty
   }
 
-  override suspend fun saveAuto(guid: String) {
-    KeyValueStorage.setLastAutoSaveProfilesJson(guid)
-    autoSavedEvents.tryEmit(guid)
-  }
-
   override fun invalidateStoredCache() {
     invalidateStoredInternal()
   }
-
-  override fun isLocalStorage(): Boolean = storage.isLocalSaveEnabled()
 
   private suspend fun fetchFromSource(url: String): List<ConnectionProfile> {
     val cached = cacheValueSyncInternal(url)

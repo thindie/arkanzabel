@@ -70,12 +70,7 @@ fun ProfilesScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
             ) {
               VSpacer(8.dp)
               Text(
-                text =
-                  if (st.isLocalSave) {
-                    stringResource(R.string.source_stored_local)
-                  } else {
-                    stringResource(R.string.source_stored_remote)
-                  },
+                text = stringResource(R.string.source_stored_local),
                 style = AppTheme.typography.bodySmall,
                 color = AppTheme.colors.contentSecondary,
               )

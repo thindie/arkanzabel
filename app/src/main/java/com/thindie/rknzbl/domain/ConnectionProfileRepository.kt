@@ -12,8 +12,6 @@ interface ConnectionProfileRepository {
 
   suspend fun delete(profile: ConnectionProfile)
 
-  suspend fun saveAuto(guid: String)
-
   fun invalidateCaches()
 
   /**
@@ -50,8 +48,6 @@ interface ConnectionProfileRepository {
    * Null when the VPN required for measuring cannot be started.
    */
   suspend fun sweepAntiDpiStrategy(profile: ConnectionProfile): SweepOutcome?
-
-  fun isLocalStorage(): Boolean
 
   suspend fun asapProfile()
 

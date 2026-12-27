@@ -14,7 +14,6 @@ import com.v2ray.ang.dto.RulesetItem
 import com.v2ray.ang.dto.ServerAffiliationInfo
 import com.v2ray.ang.dto.SubscriptionCache
 import com.v2ray.ang.dto.SubscriptionItem
-import com.v2ray.ang.dto.WebDavConfig
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
 
@@ -37,8 +36,6 @@ object KeyValueStorage {
   private const val KEY_LAST_CONNECTION_PROFILE = "LAST_CONNECTION_PROFILE"
   private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
   private const val KEY_SUB_IDS = "SUB_IDS"
-  private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
-
   private val mainStorage by lazy { MMKV.mmkvWithID(ID_MAIN, MMKV.MULTI_PROCESS_MODE) }
   private val profileFullStorage by lazy {
     MMKV.mmkvWithID(
@@ -386,17 +383,6 @@ object KeyValueStorage {
 
   fun decodeStartOnBoot(): Boolean = decodeSettingsBool(PREF_IS_BOOTED, false)
 
-  fun encodeWebDavConfig(config: WebDavConfig): Boolean = mainStorage.encode(KEY_WEBDAV_CONFIG, JsonUtil.toJson(config))
-
-  fun decodeWebDavConfig(): WebDavConfig? {
-    val json = mainStorage.decodeString(KEY_WEBDAV_CONFIG) ?: return null
-    return JsonUtil.fromJson(json, WebDavConfig::class.java)
-  }
-
-  fun clearWebDavConfig() {
-    mainStorage.remove(KEY_WEBDAV_CONFIG)
-  }
-
   fun setVpnSessionActive(active: Boolean) {
     mainStorage.encode(AppConfig.PREF_VPN_SESSION_ACTIVE, active)
   }
@@ -409,30 +395,10 @@ object KeyValueStorage {
 
   fun getVpnSessionStartEpochMs(): Long = mainStorage.decodeLong(AppConfig.PREF_VPN_SESSION_START_EPOCH_MS, 0L)
 
-  fun setVpnSessionGuid(guid: String?) {
-    if (guid.isNullOrBlank()) {
-      mainStorage.remove(AppConfig.PREF_VPN_SESSION_GUID)
-    } else {
-      mainStorage.encode(AppConfig.PREF_VPN_SESSION_GUID, guid)
-    }
-  }
-
-  fun getVpnSessionGuid(): String? {
-    val g = mainStorage.decodeString(AppConfig.PREF_VPN_SESSION_GUID)
-    return g?.takeIf { it.isNotBlank() }
-  }
-
   fun clearVpnSessionRuntime() {
     setVpnSessionActive(false)
     setVpnSessionStartEpochMs(0L)
-    setVpnSessionGuid(null)
   }
-
-  fun setVpnSessionLastAutoSaveStartMs(epochMs: Long) {
-    mainStorage.encode(AppConfig.PREF_VPN_SESSION_LAST_AUTO_SAVE_START_MS, epochMs)
-  }
-
-  fun getVpnSessionLastAutoSaveStartMs(): Long = mainStorage.decodeLong(AppConfig.PREF_VPN_SESSION_LAST_AUTO_SAVE_START_MS, 0L)
 
   private const val KEY_REMOTE_VERSION = "remote_version"
   private const val KEY_REMOTE_VERSION_FETCHED_AT_MS = "remote_version_fetched_at_ms"
@@ -452,24 +418,7 @@ object KeyValueStorage {
     settingsStorage.encode(KEY_REMOTE_VERSION_FETCHED_AT_MS, fetchedAtMs)
   }
 
-  /** Key for storing the last auto-save notification timestamp to prevent duplicate notifications. */
-  const val KEY_LAST_AUTO_SAVE_NOTIFICATION_TIMESTAMP = "last_auto_save_notification_timestamp"
-
-  /** Key for storing JSON array of profile summaries (guid + remarks) saved during auto-save. */
-  const val KEY_LAST_AUTO_SAVE_PROFILES_JSON = "last_auto_save_profiles_json"
   const val KEY_SAVED_PROFILES_JSON = "saved_profiles_json"
-
-  fun setLastAutoSaveNotificationTimestamp(epochMs: Long) {
-    mainStorage.encode(KEY_LAST_AUTO_SAVE_NOTIFICATION_TIMESTAMP, epochMs)
-  }
-
-  fun getLastAutoSaveNotificationTimestamp(): Long = mainStorage.decodeLong(KEY_LAST_AUTO_SAVE_NOTIFICATION_TIMESTAMP, 0L)
-
-  fun setLastAutoSaveProfilesJson(profilesJson: String) {
-    mainStorage.encode(KEY_LAST_AUTO_SAVE_PROFILES_JSON, profilesJson)
-  }
-
-  fun getLastAutoSaveProfilesJson(): String? = mainStorage.decodeString(KEY_LAST_AUTO_SAVE_PROFILES_JSON)
 
   fun getLocalProfiles(): String? = mainStorage.decodeString(KEY_SAVED_PROFILES_JSON)
 
@@ -518,18 +467,6 @@ object KeyValueStorage {
     return encodeSettings(KEY_THEME_MODE, mode)
   }
 
-  fun isLocalSaveEnabled(): Boolean = decodeSettingsBool(KEY_STORAGE_MODE_LOCAL, false)
-
-  fun setLocalSaveMode(enabled: Boolean): Boolean {
-    return encodeSettings(KEY_STORAGE_MODE_LOCAL, enabled)
-  }
-
-  fun isAutosaveEnabled(): Boolean = decodeSettingsBool(KEY_AUTOSAVE_ENABLED, true)
-
-  fun setAutosaveMode(enabled: Boolean): Boolean {
-    return encodeSettings(KEY_AUTOSAVE_ENABLED, enabled)
-  }
-
   fun isStartWithFavouritesEnabled(): Boolean = decodeSettingsBool(KEY_START_WITH_FAVOURITES, false)
 
   fun setStartWithFavourites(enabled: Boolean): Boolean {
@@ -537,7 +474,5 @@ object KeyValueStorage {
   }
 }
 
-private const val KEY_STORAGE_MODE_LOCAL = "storage_mode_local"
-private const val KEY_AUTOSAVE_ENABLED = "autosave_enabled"
 private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_START_WITH_FAVOURITES = "start_with_favourites"

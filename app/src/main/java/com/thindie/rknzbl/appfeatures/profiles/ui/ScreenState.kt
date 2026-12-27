@@ -13,5 +13,4 @@ data class ScreenState(
   val profilesLoading: Boolean = false,
   val pingInProgress: Boolean = false,
   val serviceConnection: Boolean = false,
-  val isLocalSave: Boolean = true,
 ) : ViewState

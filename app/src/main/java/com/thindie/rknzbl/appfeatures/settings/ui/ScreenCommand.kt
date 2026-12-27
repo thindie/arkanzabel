@@ -5,8 +5,6 @@ import com.thindie.engine.core.Command
 internal sealed interface ScreenCommand : Command {
   data object Back : ScreenCommand
 
-  data object ToggleAutosave : ScreenCommand
-
   data object ToggleAutoBalance : ScreenCommand
 
   data object ToggleAutoBalanceSourceFallback : ScreenCommand
@@ -16,8 +14,6 @@ internal sealed interface ScreenCommand : Command {
   data object ToggleMux : ScreenCommand
 
   data object ToggleEvasiveAntiDpi : ScreenCommand
-
-  data object ToggleLocalStorage : ScreenCommand
 
   data object ToggleSpeed : ScreenCommand
 
@@ -30,8 +26,6 @@ internal sealed interface ScreenCommand : Command {
   data object DecrementAsapSeriesSize : ScreenCommand
 
   data object ToggleCustomSource : ScreenCommand
-
-  data object OpenWebdav : ScreenCommand
 
   data object OpenPerAppProxy : ScreenCommand
 

@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 @Suppress("MagicNumber")
 internal fun ProfilesFlow.profiles() =
   RouteFactory.create(
-    initialState = ScreenState(isLocalSave = flowModule.connectionProfileRepository.isLocalStorage()),
+    initialState = ScreenState(),
     execute = ::exec,
     stateSink = ::stateSink,
     routeContent = ::ProfilesScreenContent,

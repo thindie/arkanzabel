@@ -16,20 +16,13 @@ import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BasicAuthCredentials
 import io.ktor.client.plugins.auth.providers.basic
 import io.ktor.client.request.get
-import io.ktor.client.request.put
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.ktor.http.withCharset
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.UUID
@@ -37,27 +30,12 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Thin HTTP layer for profile sources: WebDAV storage (basic auth) and plain subscription fetch.
+ * Thin HTTP layer for profile sources: authenticated version fetch (basic auth) and plain subscription fetch.
  *
  * Keeps all Ktor clients and request plumbing out of [ConnectionProfileRepositoryImpl] so the
  * repository can be unit-tested with a fake gateway.
  */
 interface ProfileHttpGateway {
-  /** Reads the stored profiles body from this gateway's WebDAV endpoint. */
-  suspend fun readWebDav(): String
-
-  /** Replaces the stored profiles body on this gateway's WebDAV endpoint. */
-  suspend fun writeWebDav(body: String)
-
-  /** Applies new WebDAV endpoint/credentials so the cached client is rebuilt on next use. */
-  fun updateWebDav(
-    webDavUrl: String,
-    userName: String,
-    password: String,
-  )
-
-  fun resetWebDav()
-
   suspend fun fetchSource(url: String): String
 
   /** Fetches an arbitrary file from the default WebDAV endpoint using its stored credentials. */
@@ -67,50 +45,10 @@ interface ProfileHttpGateway {
 }
 
 class ProfileHttpGatewayImpl(
-  private val webDavUrlDefault: String,
   private val userNameDefault: String,
   private val passwordDefault: String,
   private val ipcMainBroadcastReceiver: IpcMainBroadcastReceiver,
 ) : ProfileHttpGateway {
-  // Rebuilt when the WebDAV endpoint/credentials change (in-app settings update), so a running app
-  // picks up new values without a restart. Double-checked under [clientLock]; the field is volatile
-  // so readers observe the latest reference without taking the lock on every request.
-  @Volatile
-  private var webDavClient: HttpClient? = null
-  private val clientLock = Any()
-  private val params: MutableStateFlow<Triple<String, String, String>?> = MutableStateFlow(null)
-
-  private val webDavUrl get() = requireNotNull(params.value?.first)
-  private val userName get() = requireNotNull(params.value?.second)
-  private val password get() = requireNotNull(params.value?.third)
-
-  /** Applies new WebDAV endpoint/credentials and forces the authenticated client to be rebuilt. */
-  override fun updateWebDav(
-    webDavUrl: String,
-    userName: String,
-    password: String,
-  ) {
-    params.update {
-      Triple(webDavUrl, userName, password)
-    }
-    webDavClient = null
-  }
-
-  override fun resetWebDav() {
-    updateWebDav(
-      webDavUrl = webDavUrlDefault,
-      userName = userNameDefault,
-      password = passwordDefault,
-    )
-  }
-
-  private fun davClient(): HttpClient =
-    webDavClient ?: synchronized(clientLock) {
-      webDavClient
-        ?: newAuthenticatedWebdavClient(userName, password)
-          .also { webDavClient = it }
-    }
-
   private val httpClient: HttpClient by lazy {
     HttpClient(CIO) {
       engine {
@@ -127,31 +65,6 @@ class ProfileHttpGatewayImpl(
   // Dedicated authenticated client for fixed deploy-time endpoints (e.g. version.txt). Uses the
   // default WebDAV credentials only, so it is unaffected by any user-configured endpoint change.
   private val defaultAuthClient: HttpClient by lazy { newAuthenticatedWebdavClient(userNameDefault, passwordDefault) }
-
-  override suspend fun readWebDav(): String =
-    withTimeoutOrNull(REQUEST_TIMEOUT) {
-      try {
-        val client = davClient()
-        Log.d({ "WebDAV GET: configure client $webDavUrl}" }, LOG_TAG)
-        val response = client.get(webDavUrl)
-        Log.d({ "WebDAV GET: status=$response }" }, LOG_TAG)
-        if (!response.status.isSuccess()) {
-          throw webDavErrorFromStatus(response.status, webDavUrl)
-        }
-        val result = response.body<String>().trim()
-        Log.d({ "WebDAV GET: status=${response.status}, body length=${result.length}" }, LOG_TAG)
-        if (result.isNotEmpty()) {
-          Log.d({ "WebDAV GET body: ${result.take(500)}" }, LOG_TAG)
-        }
-        result
-      } catch (e: CancellationException) {
-        throw e
-      } catch (_: HttpRequestTimeoutException) {
-        throw AppError.ServerError.TimeOut
-      } catch (_: IOException) {
-        throw AppError.WebDav.UploadOpenFailed
-      }
-    } ?: throw AppError.ServerError.TimeOut
 
   override suspend fun fetchSource(url: String): String =
     withTimeoutOrNull(REQUEST_TIMEOUT) {
@@ -206,27 +119,6 @@ class ProfileHttpGatewayImpl(
       ipcMainBroadcastReceiver.send(FromMainToDaemon.MeasureProfile(profile, requestId))
       response.await()?.profile ?: profile.copy(delay = -1L)
     }
-  }
-
-  override suspend fun writeWebDav(body: String) {
-    withTimeoutOrNull(REQUEST_TIMEOUT) {
-      try {
-        val response =
-          davClient().put(webDavUrl) {
-            contentType(ContentType.Text.Plain.withCharset(Charsets.UTF_8))
-            setBody(body)
-          }
-        if (!response.status.isSuccess()) {
-          throw webDavErrorFromStatus(response.status, webDavUrl)
-        }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (_: HttpRequestTimeoutException) {
-        throw AppError.ServerError.TimeOut
-      } catch (_: IOException) {
-        throw AppError.ServerError.ConnectionFailed
-      }
-    } ?: throw AppError.ServerError.TimeOut
   }
 
   private fun newAuthenticatedWebdavClient(

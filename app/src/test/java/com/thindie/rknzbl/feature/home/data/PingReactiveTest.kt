@@ -33,12 +33,8 @@ class PingReactiveTest {
     every { KeyValueStorage.getSelectServer() } returns null
     every { KeyValueStorage.decodeServerList() } returns emptyList()
     every { KeyValueStorage.setLocalProfiles(any()) } just Runs
-    every { KeyValueStorage.setLastAutoSaveProfilesJson(any()) } just Runs
     every { KeyValueStorage.decodeSettingsBool(any(), any()) } returns false
     every { KeyValueStorage.decodeSettingsInt(any(), any()) } returns 2
-    every { KeyValueStorage.decodeWebDavConfig() } returns null
-    coEvery { httpGateway.writeWebDav(any()) } just Runs
-    coEvery { httpGateway.readWebDav() } returns ""
     coEvery { httpGateway.fetchSource(any()) } returns ""
     coEvery { httpGateway.ping(any()) } answers { firstArg<ConnectionProfile>().copy(delay = 42L) }
     every { vpnGateway.serviceState } returns MutableStateFlow<WorkState>(WorkState.Running)
@@ -60,7 +56,6 @@ class PingReactiveTest {
           httpGateway = httpGateway,
           vpnGateway = vpnGateway,
         )
-      every { KeyValueStorage.isLocalSaveEnabled() } returns false
       every { KeyValueStorage.getCustomSourceUrl() } returns url
       coEvery { httpGateway.fetchSource(url) } returns json(profile("a"))
 
