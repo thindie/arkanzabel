@@ -2,8 +2,6 @@ package com.v2ray.ang.runtime
 
 import android.content.Context
 import android.content.res.AssetManager
-import androidx.appcompat.app.AppCompatDelegate
-import com.google.gson.JsonSyntaxException
 import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.GEOIP_PRIVATE
@@ -21,7 +19,6 @@ import com.v2ray.ang.util.Utils
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.util.Collections
 import java.util.Locale
 
 object SettingsManager {
@@ -45,66 +42,11 @@ object SettingsManager {
     return JsonUtil.fromJson(assets, Array<RulesetItem>::class.java)?.toList()
   }
 
-  fun resetRoutingRulesetsFromPresets(
-    context: Context,
-    index: Int,
-  ) {
-    val rulesetList = getPresetRoutingRulesets(context, index) ?: return
-    resetRoutingRulesetsCommon(rulesetList.toMutableList())
-  }
-
-  fun resetRoutingRulesets(content: String?): Boolean {
-    if (content.isNullOrEmpty()) return false
-    return try {
-      val rulesetList =
-        JsonUtil.fromJson(content, Array<RulesetItem>::class.java)?.toList() ?: return false
-      if (rulesetList.isEmpty()) return false
-      resetRoutingRulesetsCommon(rulesetList.toMutableList())
-      true
-    } catch (e: JsonSyntaxException) {
-      Log.e({ "Failed to reset routing rulesets" }, AppConfig.TAG, e)
-      false
-    }
-  }
-
-  private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>) {
-    val rulesetNew = mutableListOf<RulesetItem>()
-    KeyValueStorage.decodeRoutingRulesets()?.forEach { key ->
-      if (key.locked) {
-        rulesetNew.add(key)
-      }
-    }
-    rulesetNew.addAll(rulesetList)
-    KeyValueStorage.encodeRoutingRulesets(rulesetNew)
-  }
-
   fun getRoutingRuleset(index: Int): RulesetItem? {
     if (index < 0) return null
     val rulesetList = KeyValueStorage.decodeRoutingRulesets()
     if (rulesetList.isNullOrEmpty()) return null
     return rulesetList[index]
-  }
-
-  fun saveRoutingRuleset(
-    index: Int,
-    ruleset: RulesetItem?,
-  ) {
-    if (ruleset == null) return
-    val rulesetList = KeyValueStorage.decodeRoutingRulesets()?.toMutableList() ?: mutableListOf()
-    if (index < 0 || index >= rulesetList.size) {
-      rulesetList.add(0, ruleset)
-    } else {
-      rulesetList[index] = ruleset
-    }
-    KeyValueStorage.encodeRoutingRulesets(rulesetList)
-  }
-
-  fun removeRoutingRuleset(index: Int) {
-    if (index < 0) return
-    val rulesetList = KeyValueStorage.decodeRoutingRulesets()?.toMutableList() ?: return
-    if (rulesetList.isEmpty()) return
-    rulesetList.removeAt(index)
-    KeyValueStorage.encodeRoutingRulesets(rulesetList.toList())
   }
 
   fun routingRulesetsBypassLan(): Boolean {
@@ -130,26 +72,6 @@ object SettingsManager {
         it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
       }
     return exist == true
-  }
-
-  fun swapRoutingRuleset(
-    fromPosition: Int,
-    toPosition: Int,
-  ) {
-    val rulesetList = KeyValueStorage.decodeRoutingRulesets()?.toMutableList() ?: return
-    if (rulesetList.isEmpty()) return
-    Collections.swap(rulesetList, fromPosition, toPosition)
-    KeyValueStorage.encodeRoutingRulesets(rulesetList)
-  }
-
-  fun swapSubscriptions(
-    fromPosition: Int,
-    toPosition: Int,
-  ) {
-    val subsList = KeyValueStorage.decodeSubsList().toMutableList()
-    if (subsList.isEmpty()) return
-    Collections.swap(subsList, fromPosition, toPosition)
-    KeyValueStorage.encodeSubsList(subsList.toList())
   }
 
   fun getServerViaRemarks(remarks: String?): ConnectionProfile? {
@@ -246,14 +168,6 @@ object SettingsManager {
     }
   }
 
-  fun setNightMode() {
-    when (KeyValueStorage.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0")) {
-      "0" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-      "1" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-      "2" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-    }
-  }
-
   fun getCurrentVpnInterfaceAddressConfig(): VpnInterfaceAddressConfig {
     val selectedIndex =
       KeyValueStorage.decodeSettingsString(AppConfig.PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX, "0")
@@ -279,7 +193,6 @@ object SettingsManager {
     ensureDefaultValue(AppConfig.PREF_REMOTE_DNS, AppConfig.DNS_PROXY)
     ensureDefaultValue(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT)
     ensureDefaultValue(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
-    ensureDefaultValue(AppConfig.PREF_IP_API_URL, AppConfig.IP_API_URL)
     ensureDefaultValue(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, AppConfig.HEVTUN_RW_TIMEOUT)
     ensureDefaultValue(AppConfig.PREF_MUX_CONCURRENCY, "8")
     ensureDefaultValue(AppConfig.PREF_MUX_XUDP_CONCURRENCY, "8")

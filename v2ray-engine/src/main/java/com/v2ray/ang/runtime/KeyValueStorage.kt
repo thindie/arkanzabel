@@ -3,14 +3,10 @@ package com.v2ray.ang.runtime
 import android.content.Context
 import com.google.gson.JsonIOException
 import com.tencent.mmkv.MMKV
-import com.thindie.engine.core.Log
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
-import com.v2ray.ang.dto.AssetUrlCache
-import com.v2ray.ang.dto.AssetUrlItem
 import com.v2ray.ang.dto.ConnectionProfile
 import com.v2ray.ang.dto.RulesetItem
-import com.v2ray.ang.dto.ServerAffiliationInfo
 import com.v2ray.ang.dto.SubscriptionItem
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
@@ -26,14 +22,11 @@ object KeyValueStorage {
   private const val ID_MAIN = "MAIN"
   private const val ID_PROFILE_FULL_CONFIG = "PROFILE_FULL_CONFIG"
   private const val ID_SERVER_RAW = "SERVER_RAW"
-  private const val ID_SERVER_AFF = "SERVER_AFF"
   private const val ID_SUB = "SUB"
-  private const val ID_ASSET = "ASSET"
   private const val ID_SETTING = "SETTING"
   private const val KEY_SELECTED_SERVER = "SELECTED_SERVER"
   private const val KEY_LAST_CONNECTION_PROFILE = "LAST_CONNECTION_PROFILE"
   private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
-  private const val KEY_SUB_IDS = "SUB_IDS"
   private val mainStorage by lazy { MMKV.mmkvWithID(ID_MAIN, MMKV.MULTI_PROCESS_MODE) }
   private val profileFullStorage by lazy {
     MMKV.mmkvWithID(
@@ -42,9 +35,7 @@ object KeyValueStorage {
     )
   }
   private val serverRawStorage by lazy { MMKV.mmkvWithID(ID_SERVER_RAW, MMKV.MULTI_PROCESS_MODE) }
-  private val serverAffStorage by lazy { MMKV.mmkvWithID(ID_SERVER_AFF, MMKV.MULTI_PROCESS_MODE) }
   private val subStorage by lazy { MMKV.mmkvWithID(ID_SUB, MMKV.MULTI_PROCESS_MODE) }
-  private val assetStorage by lazy { MMKV.mmkvWithID(ID_ASSET, MMKV.MULTI_PROCESS_MODE) }
   private val settingsStorage by lazy { MMKV.mmkvWithID(ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
 
   fun getSelectServer(): String? = mainStorage.decodeString(KEY_SELECTED_SERVER)
@@ -57,10 +48,6 @@ object KeyValueStorage {
     decodeSettingsString(KEY_LAST_CONNECTION_PROFILE)?.let {
       JsonUtil.fromJson(it, ConnectionProfile::class.java)
     }
-
-  fun setSelectServer(guid: String) {
-    mainStorage.encode(KEY_SELECTED_SERVER, guid)
-  }
 
   fun encodeServerList(serverList: List<String>) {
     mainStorage.encode(KEY_ANG_CONFIGS, JsonUtil.toJson(serverList))
@@ -112,170 +99,11 @@ object KeyValueStorage {
     return key
   }
 
-  fun removeServer(guid: String) {
-    if (guid.isBlank()) return
-    if (getSelectServer() == guid) {
-      mainStorage.remove(KEY_SELECTED_SERVER)
-    }
-    val serverList = decodeServerList().toMutableList()
-    serverList.remove(guid)
-    encodeServerList(serverList)
-    profileFullStorage.remove(guid)
-    serverAffStorage.remove(guid)
-  }
-
-  fun removeServerViaSubid(subid: String) {
-    if (subid.isBlank()) return
-    profileFullStorage.allKeys()?.forEach { key ->
-      decodeServerConfig(key)?.let { config ->
-        if (config.subscriptionId == subid) {
-          removeServer(key)
-        }
-      }
-    }
-  }
-
-  fun decodeServerAffiliationInfo(guid: String): ServerAffiliationInfo? {
-    if (guid.isBlank()) return null
-    val json = serverAffStorage.decodeString(guid)
-    if (json.isNullOrBlank()) return null
-    return JsonUtil.fromJson(json, ServerAffiliationInfo::class.java)
-  }
-
-  fun encodeServerTestDelayMillis(
-    guid: String,
-    testResult: Long,
-  ) {
-    if (guid.isBlank()) return
-    val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
-    aff.testDelayMillis = testResult
-    serverAffStorage.encode(guid, JsonUtil.toJson(aff))
-  }
-
-  fun clearAllTestDelayResults(keys: List<String>?) {
-    keys?.forEach { key ->
-      decodeServerAffiliationInfo(key)?.let { aff ->
-        aff.testDelayMillis = 0
-        serverAffStorage.encode(key, JsonUtil.toJson(aff))
-      }
-    }
-  }
-
-  fun removeAllServer(): Int {
-    val count = profileFullStorage.allKeys()?.count() ?: 0
-    mainStorage.clearAll()
-    profileFullStorage.clearAll()
-    serverAffStorage.clearAll()
-    return count
-  }
-
-  fun removeInvalidServer(guid: String): Int {
-    var count = 0
-    if (guid.isNotEmpty()) {
-      decodeServerAffiliationInfo(guid)?.let { aff ->
-        if (aff.testDelayMillis < 0L) {
-          removeServer(guid)
-          count++
-        }
-      }
-    } else {
-      serverAffStorage.allKeys()?.forEach { key ->
-        decodeServerAffiliationInfo(key)?.let { aff ->
-          if (aff.testDelayMillis < 0L) {
-            removeServer(key)
-            count++
-          }
-        }
-      }
-    }
-    return count
-  }
-
-  fun encodeServerRaw(
-    guid: String,
-    config: String,
-  ) {
-    serverRawStorage.encode(guid, config)
-  }
-
   fun decodeServerRaw(guid: String): String? = serverRawStorage.decodeString(guid)
-
-  private fun initSubsList() {
-    if (decodeSubsList().isNotEmpty()) return
-    val subsList = subStorage.allKeys()?.toMutableList() ?: mutableListOf()
-    encodeSubsList(subsList)
-  }
-
-  fun removeSubscription(subid: String) {
-    subStorage.remove(subid)
-    val subsList = decodeSubsList().toMutableList()
-    subsList.remove(subid)
-    encodeSubsList(subsList)
-    removeServerViaSubid(subid)
-  }
-
-  fun encodeSubscription(
-    guid: String,
-    subItem: SubscriptionItem,
-  ) {
-    val key = guid.ifBlank { Utils.getUuid() }
-    subStorage.encode(key, JsonUtil.toJson(subItem))
-    val subsList = decodeSubsList().toMutableList()
-    if (!subsList.contains(key)) {
-      subsList.add(key)
-      encodeSubsList(subsList)
-    }
-  }
 
   fun decodeSubscription(subscriptionId: String): SubscriptionItem? {
     val json = subStorage.decodeString(subscriptionId) ?: return null
     return JsonUtil.fromJson(json, SubscriptionItem::class.java)
-  }
-
-  fun encodeSubsList(subsList: List<String>) {
-    mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
-  }
-
-  fun decodeSubsList(): List<String> {
-    val json = mainStorage.decodeString(KEY_SUB_IDS)
-    return if (json.isNullOrBlank()) {
-      emptyList()
-    } else {
-      JsonUtil.fromJson(json, Array<String>::class.java)?.toList() ?: emptyList()
-    }
-  }
-
-  fun decodeAssetUrls(): List<AssetUrlCache> {
-    val assetUrlItems = mutableListOf<AssetUrlCache>()
-    assetStorage.allKeys()?.forEach { key ->
-      val json = assetStorage.decodeString(key)
-      if (!json.isNullOrBlank()) {
-        val item = JsonUtil.fromJson(json, AssetUrlItem::class.java)
-        if (item == null) {
-          Log.w({ "Skip invalid asset url item: $key" }, AppConfig.TAG)
-          return@forEach
-        }
-        assetUrlItems.add(AssetUrlCache(key, item))
-      }
-    }
-    return assetUrlItems.sortedBy { it.assetUrl.addedTime }
-  }
-
-  fun removeAssetUrl(assetid: String) {
-    assetStorage.remove(assetid)
-  }
-
-  fun encodeAsset(
-    assetid: String,
-    assetItem: AssetUrlItem,
-  ) {
-    val key = assetid.ifBlank { Utils.getUuid() }
-    assetStorage.encode(key, JsonUtil.toJson(assetItem))
-  }
-
-  fun decodeAsset(assetid: String): AssetUrlItem? {
-    val json = assetStorage.decodeString(assetid) ?: return null
-    return JsonUtil.fromJson(json, AssetUrlItem::class.java)
   }
 
   fun decodeRoutingRulesets(): List<RulesetItem>? {

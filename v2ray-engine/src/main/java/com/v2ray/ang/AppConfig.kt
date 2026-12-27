@@ -36,7 +36,6 @@ object AppConfig {
 
   /** Keys for [com.v2ray.ang.runtime.KeyValueStorage] (MMKV). */
 
-  const val PREF_FORCE_PROFILE_MEASUREMENT: String = "pref_force_profile_measurement"
   const val PREF_SNIFFING_ENABLED = "pref_sniffing_enabled"
   const val PREF_ROUTE_ONLY_ENABLED = "pref_route_only_enabled"
   const val PREF_PER_APP_PROXY = "pref_per_app_proxy"
@@ -44,7 +43,6 @@ object AppConfig {
   const val PREF_LOCAL_DNS_ENABLED = "pref_local_dns_enabled"
   const val PREF_FAKE_DNS_ENABLED = "pref_fake_dns_enabled"
   const val PREF_APPEND_HTTP_PROXY = "pref_append_http_proxy"
-  const val PREF_LOCAL_DNS_PORT = "pref_local_dns_port"
   const val PREF_VPN_DNS = "pref_vpn_dns"
   const val PREF_VPN_BYPASS_LAN = "pref_vpn_bypass_lan"
   const val PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX = "pref_vpn_interface_address_config_index"
@@ -102,12 +100,8 @@ object AppConfig {
 
   const val AUTO_BALANCE_MIN_SESSION_MS = 300_000L
   const val PREF_SPEED_ENABLED = "pref_speed_enabled"
-  const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"
-  const val PREF_START_SCAN_IMMEDIATE = "pref_start_scan_immediate"
-  const val PREF_DOUBLE_COLUMN_DISPLAY = "pref_double_column_display"
   const val PREF_LANGUAGE = "pref_language"
 
-  const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
   const val PREF_PREFER_IPV6 = "pref_prefer_ipv6"
   const val PREF_PROXY_SHARING = "pref_proxy_sharing_enabled"
   const val PREF_ALLOW_INSECURE = "pref_allow_insecure"
@@ -117,16 +111,11 @@ object AppConfig {
   const val PREF_DNS_HOSTS = "pref_dns_hosts"
   const val PREF_DNS_REFRESH_INTERVAL = "pref_dns_refresh_interval"
   const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
-  const val PREF_IP_API_URL = "pref_ip_api_url"
   const val PREF_LOGLEVEL = "pref_core_loglevel"
   const val PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD = "pref_outbound_domain_resolve_method"
-  const val PREF_CHECK_UPDATE_PRE_RELEASE = "pref_check_update_pre_release"
-  const val PREF_GEO_FILES_SOURCES = "pref_geo_files_sources"
   const val PREF_USE_HEV_TUNNEL = "pref_use_hev_tunnel_v2"
   const val PREF_HEV_TUNNEL_LOGLEVEL = "pref_hev_tunnel_loglevel"
   const val PREF_HEV_TUNNEL_RW_TIMEOUT = "pref_hev_tunnel_rw_timeout_v2"
-  const val PREF_AUTO_REMOVE_INVALID_AFTER_TEST = "pref_auto_remove_invalid_after_test"
-  const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
 
   /** Cache keys. */
   const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
@@ -278,8 +267,6 @@ object AppConfig {
   /** Key for the global Reality masquerade toggle in settings. */
   const val PREF_REALITY_SHOW_ENABLED = "reality_show_enabled"
 
-  /** Sniffing target protocols setting. See SniffingTarget enum. */
-  const val PREF_SNIFFING_TARGET = "sniffing_target"
   const val DEFAULT_SNIFFING_TARGET = "all"
 
   /** Storage keys for the Sniffing target protocols (see SniffingTarget enum). */
@@ -288,8 +275,6 @@ object AppConfig {
   const val SNIFFING_TARGET_TLS = "tls"
   const val SNIFFING_TARGET_QUIC = "quic"
 
-  /** Sniffing port-range setting. See SniffingPortRange enum. */
-  const val PREF_SNIFFING_PORT_RANGE = "sniffing_port_range"
   const val DEFAULT_SNIFFING_PORT_RANGE = "all"
 
   /** Storage keys for the Sniffing port range (see SniffingPortRange enum). */
