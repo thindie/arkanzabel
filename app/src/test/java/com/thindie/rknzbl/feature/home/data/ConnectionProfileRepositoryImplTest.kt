@@ -271,6 +271,18 @@ class ConnectionProfileRepositoryImplTest {
     }
 
   @Test
+  fun `rebalance does nothing when VPN is not running`() =
+    runTest {
+      val repository = createRepository(sourceUrl = SOURCE_URL)
+      every { vpnGateway.isRunning() } returns false
+      every { KeyValueStorage.getLastConnectionProfile() } returns profile("a")
+
+      assertFalse(repository.rebalance())
+      coVerify(exactly = 0) { httpGateway.ping(any()) }
+      verify(exactly = 0) { vpnGateway.startVService(any()) }
+    }
+
+  @Test
   fun `rebalance restores the active profile from the last connection after a process restart`() =
     runTest {
       val repository = createRepository(sourceUrl = SOURCE_URL)

@@ -233,6 +233,7 @@ class ConnectionProfileRepositoryImpl(
   }
 
   override suspend fun rebalance(): Boolean {
+    if (!vpnGateway.isRunning()) return false
     val active =
       activeProfileCache.value.value ?: activeProfileInternal() ?: storage.getLastConnectionProfile()
         ?: return false
