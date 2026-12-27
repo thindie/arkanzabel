@@ -38,6 +38,7 @@ import com.thindie.engine.uikit.AppScreen
 import com.thindie.engine.uikit.AppTheme
 import com.thindie.engine.uikit.CircularProgress
 import com.thindie.engine.uikit.VSpacer
+import com.thindie.engine.uikit.WSpacer
 import com.thindie.engine.uikit.surface
 import com.thindie.rknzbl.R
 import com.thindie.rknzbl.domain.RebalanceState
@@ -74,38 +75,10 @@ internal fun HomeScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
           NebulaBackground(modifier = Modifier.fillMaxSize())
         }
 
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-          if (state.connectedProfile != null) {
-            Text(
-              text = stringResource(R.string.home_connected),
-              style = AppTheme.typography.labelMedium,
-              color = AppTheme.colors.successPrimary,
-            )
-            Text(
-              text = state.connectedProfile.remarks.ifEmpty { "${state.connectedProfile.server}:${state.connectedProfile.serverPort}" },
-              style = AppTheme.typography.bodySmall,
-              color = AppTheme.colors.contentSecondary,
-            )
-          }
-
-          AnimatedVisibility(
-            visible = state.rebalanceState !is RebalanceState.NotLaunched,
-            enter = fadeIn(animationSpec = tween(300)),
-            exit = fadeOut(animationSpec = tween(200)),
-          ) {
-            RebalanceBanner(state = state.rebalanceState)
-          }
-
-          ConnectButton(
-            state = state,
-            onClick = {
-              scope.send(ScreenCommand.ToggleConnect)
-            },
-          )
-        }
+        HomeContent(
+          state = state,
+          onConnect = { scope.send(ScreenCommand.ToggleConnect) },
+        )
 
         AnimatedVisibility(
           modifier =
@@ -160,6 +133,42 @@ internal fun HomeScreenContent(scope: ScreenScope<ScreenState, ScreenCommand>) {
         }
       }
     }
+  }
+}
+
+@Composable
+private fun HomeContent(
+  state: ScreenState,
+  onConnect: () -> Unit,
+) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    VSpacer(24.dp)
+    AnimatedVisibility(
+      modifier = Modifier.padding(horizontal = 16.dp),
+      visible = state.rebalanceState !is RebalanceState.NotLaunched,
+      enter = fadeIn(animationSpec = tween(300)),
+      exit = fadeOut(animationSpec = tween(200)),
+    ) {
+      RebalanceBanner(state = state.rebalanceState)
+    }
+    WSpacer()
+    if (state.connectedProfile != null) {
+      Text(
+        text = stringResource(R.string.home_connected),
+        style = AppTheme.typography.labelMedium,
+        color = AppTheme.colors.successPrimary,
+      )
+      Text(
+        text = state.connectedProfile.remarks.ifEmpty { "${state.connectedProfile.server}:${state.connectedProfile.serverPort}" },
+        style = AppTheme.typography.bodySmall,
+        color = AppTheme.colors.contentSecondary,
+      )
+    }
+    ConnectButton(state = state, onClick = onConnect)
+    WSpacer()
   }
 }
 
@@ -304,6 +313,82 @@ private fun RebalanceBannerSwitchedPreview() {
 private fun RebalanceBannerErrorPreview() {
   AppTheme {
     RebalanceBanner(state = RebalanceState.Error(message = "Connection failed"))
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenRebalanceSwitchedPreview() {
+  AppTheme {
+    Box(
+      modifier =
+        Modifier
+          .background(AppTheme.colors.backgroundPrimary)
+          .systemBarsPadding()
+          .fillMaxSize(),
+      contentAlignment = Alignment.Center,
+    ) {
+      HomeContent(
+        state =
+          ScreenState(
+            screenVpnState = ScreenVpnState.Running,
+            connectedProfile = ConnectionProfile(protocol = Protocol.Vmess, subscriptionId = "test", remarks = "Test Server"),
+            rebalanceState = RebalanceState.Switched,
+          ),
+        onConnect = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenRebalanceRunningPreview() {
+  AppTheme {
+    Box(
+      modifier =
+        Modifier
+          .background(AppTheme.colors.backgroundPrimary)
+          .systemBarsPadding()
+          .fillMaxSize(),
+      contentAlignment = Alignment.Center,
+    ) {
+      HomeContent(
+        state =
+          ScreenState(
+            screenVpnState = ScreenVpnState.Running,
+            autoBalancing = true,
+            connectedProfile = ConnectionProfile(protocol = Protocol.Vmess, subscriptionId = "test", remarks = "Test Server"),
+            rebalanceState = RebalanceState.Running,
+          ),
+        onConnect = {},
+      )
+    }
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenRebalanceErrorPreview() {
+  AppTheme {
+    Box(
+      modifier =
+        Modifier
+          .background(AppTheme.colors.backgroundPrimary)
+          .systemBarsPadding()
+          .fillMaxSize(),
+      contentAlignment = Alignment.Center,
+    ) {
+      HomeContent(
+        state =
+          ScreenState(
+            screenVpnState = ScreenVpnState.Running,
+            connectedProfile = ConnectionProfile(protocol = Protocol.Vmess, subscriptionId = "test", remarks = "Test Server"),
+            rebalanceState = RebalanceState.Error(message = "Connection failed"),
+          ),
+        onConnect = {},
+      )
+    }
   }
 }
 
