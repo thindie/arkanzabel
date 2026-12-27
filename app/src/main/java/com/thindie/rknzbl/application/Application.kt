@@ -1,8 +1,11 @@
 package com.thindie.rknzbl.application
 
 import android.app.Application
+import androidx.work.BackoffPolicy
 import androidx.work.Configuration
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.thindie.engine.core.Log
@@ -81,7 +84,15 @@ class Application : Application(), Configuration.Provider, BroadcastersHolder {
       PeriodicWorkRequestBuilder<ProfileBalanceWorker>(
         repeatInterval = 15,
         repeatIntervalTimeUnit = TimeUnit.MINUTES,
+        flexTimeInterval = 5,
+        flexTimeIntervalUnit = TimeUnit.MINUTES,
       )
+        .setConstraints(
+          Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build(),
+        )
+        .setBackoffCriteria(BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES)
         .build()
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       AppConfig.AUTO_BALANCE_WORK_NAME,
